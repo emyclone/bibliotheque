@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function connecte() { return request.auth != null && request.auth.token.email != null; }
+    function mail() { return request.auth.token.email.lower(); }
+    function membre(cid) { return mail() in get(/databases/$(database)/documents/collections/$(cid)).data.members; }
+
+    match /collections/{cid} {
+      allow read: if connecte() && mail() in resource.data.members;
+      allow create: if connecte() && request.resource.data.owner == request.auth.uid
+                    && mail() in request.resource.data.members;
+      allow update: if connecte() && mail() in resource.data.members
+                    && request.resource.data.owner == resource.data.owner;
+      allow delete: if connecte() && resource.data.owner == request.auth.uid;
+
+      match /items/{iid} {
+        allow read, write: if connecte() && membre(cid);
+      }
+    }
+  }
+}

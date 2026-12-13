@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ma bibliothèque</title>
+<meta name="theme-color" content="#151515">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#121214);--ink:light-dark(#151515,#f1efe9);--mute:light-dark(#68645d,#a39e96);--card:light-dark(#ffffff,#1c1c20);--line:light-dark(#e4dfd5,#2e2e33);--red:light-dark(#d4213a,#ff4d63);--hl:light-dark(#fff3bf,#3b3316);--ok:light-dark(#1d7a46,#5fd08f);--band:#151515}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Dela Gothic One","Zen Kaku Gothic New",sans-serif;font-weight:400;line-height:1.08;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+.btn{min-height:46px;padding:0 16px;border-radius:8px;border:2px solid var(--ink);background:var(--card);font-weight:700;display:inline-flex;align-items:center;gap:8px;justify-content:center}
+.btn.main{background:var(--red);border-color:var(--red);color:#fff}
+.btn.ghost{border-color:var(--line)}
+.btn.danger{border-color:var(--red);color:var(--red)}
+.btn.danger.armed{background:var(--red);color:#fff}
+.btn svg{width:20px;height:20px;flex:none}
+.btn[disabled]{opacity:.5;cursor:default}
+.muted{color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* écrans d'accueil */
+.gate{min-height:100dvh;display:grid;place-items:center;padding:24px;background:var(--band);color:#f4f1ea}
+.gate-box{max-width:460px;width:100%}
+.gate h1{font-size:clamp(34px,8vw,52px);margin:18px 0 12px}
+.gate p{color:#cfc9bf}
+.gate .btn{width:100%;margin-top:14px;border-color:#f4f1ea;background:transparent;color:#f4f1ea}
+.gate .btn.main{background:#d4213a;border-color:#d4213a}
+.gate input{width:100%;margin-top:14px;font-size:17px;padding:12px 14px;border-radius:8px;border:2px solid #f4f1ea;background:#222;color:#f4f1ea;min-height:50px}
+.hanko{width:52px;height:52px;background:#d4213a;color:#fff;display:grid;place-items:center;font:24px "Dela Gothic One";border-radius:6px;flex:none}
+.err{color:#ff8a98;font-size:14px}
+
+/* en-tête */
+header{background:var(--band);color:#f4f1ea;padding:18px 0 20px}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
+.brand{display:flex;gap:12px;align-items:center}
+.brand .hanko{width:44px;height:44px;font-size:20px}
+header h1{font-size:clamp(26px,5vw,40px)}
+.stats{display:flex;gap:20px;flex-wrap:wrap;align-items:center}
+.stats div{display:flex;flex-direction:column}
+.stats b{font:22px "Dela Gothic One";line-height:1.1}
+.stats span{font-size:13px;color:#bdb7ad}
+.gear{background:transparent;border:2px solid #555;color:#f4f1ea;border-radius:8px;width:46px;height:46px;display:grid;place-items:center}
+.gear svg{width:22px;height:22px}
+#net{font-size:13px;color:#ffd166}
+
+/* barre d'ajout */
+.add{background:var(--card);border-bottom:1px solid var(--line);padding:14px 0;position:sticky;top:0;z-index:5}
+.bar{display:flex;gap:10px;flex-wrap:wrap}
+.bar input{flex:1 1 260px;font-size:18px;padding:11px 14px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);min-height:50px}
+.hint{font-size:14px;color:var(--mute);margin:8px 0 0}
+.toast{margin:10px 0 0;padding:10px 14px;border-radius:8px;background:var(--hl);font-size:15px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 0}
+.chip{min-height:38px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);background:transparent;font-weight:500}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+</style>
+</head>
+<body>
+
+<!-- Connexion -->
+<section class="gate" id="login" hidden>
+  <div class="gate-box">
+    <div class="hanko" aria-hidden="true">本</div>
+    <h1>Ma bibliothèque</h1>
+    <p>Inventaire de vos mangas, BD, comics, romans, jeux de rôle… Connecte-toi avec ton compte Google pour retrouver ta collection sur tous tes appareils.</p>
+    <button class="btn main" id="login-btn" type="button">Se connecter avec Google</button>
+    <p class="err" id="login-err"></p>
+  </div>
+</section>
+
+<!-- Première connexion : aucune collection -->
+<section class="gate" id="setup" hidden>
+  <div class="gate-box">
+    <div class="hanko" aria-hidden="true">本</div>
+    <h1>Bienvenue</h1>
+    <p>Tu n'as encore accès à aucune collection.</p>
+    <p><b>Quelqu'un doit te partager la sienne ?</b> Donne-lui ton adresse : <b id="setup-mail"></b>. Une fois ajoutée dans ses réglages, ta collection apparaîtra ici toute seule.</p>
+    <p><b>Sinon</b>, crée ta propre collection :</p>
+    <input id="setup-name" value="Notre collection" aria-label="Nom de la collection">
+    <button class="btn main" id="setup-btn" type="button">Créer ma collection</button>
+    <button class="btn" id="setup-out" type="button">Changer de compte</button>
+    <p class="err" id="setup-err"></p>
+  </div>
+</section>
+
+<!-- Application -->
+<div id="app" hidden>
+<header>
+  <div class="wrap">
+    <div class="brand"><div class="hanko" aria-hidden="true">本</div><div><h1 id="col-name">Ma bibliothèque</h1><span id="net" hidden>Hors ligne : les ajouts seront envoyés au retour du réseau</span></div></div>
+    <div class="stats">
+      <div><b id="s-series">0</b><span>séries</span></div>
+      <div><b id="s-vols">0</b><span>livres</span></div>
+      <div><b id="s-val">0 €</b><span>valeur</span></div>
+      <button class="gear" id="set-btn" type="button" aria-label="Réglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<section class="add">
+  <div class="wrap">
+    <form class="bar" id="bar" autocomplete="off">
+      <input id="q" type="search" placeholder="Scanne un code-barres ou tape un titre…" aria-label="Scanner un code EAN ou taper un titre" autofocus>
+      <button type="button" class="btn main" id="cam-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>Scanner</button>
+      <button type="button" class="btn" id="new-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>À la main</button>
+    </form>
+    <p class="hint">Scannette : clique dans la barre et scanne tes livres à la suite. Titre : tape-le puis Entrée pour chercher.</p>
+    <p class="toast" id="toast" hidden></p>
+    <div class="chips" id="types" role="group" aria-label="Filtrer par type"></div>
+  </div>
+</section>
+
+<style>
+.panel{background:var(--card);border:2px solid var(--ink);border-radius:12px;margin:18px 0 0;overflow:hidden}
+.panel-h{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:14px 16px;background:var(--hl)}
+.panel-h h2{font-size:22px}
+.panel-h div{display:flex;gap:8px;flex-wrap:wrap}
+.lrow{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 16px;border-top:1px solid var(--line)}
+.lrow input[type=checkbox]{width:24px;height:24px;accent-color:var(--red);justify-self:center}
+.lrow .t{font-weight:700}
+.lrow .s{font-size:14px;color:var(--mute)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:1px 7px;border-radius:4px;margin-inline-end:6px;vertical-align:2px}
+.tag.ok{background:var(--ok);color:#fff}.tag.wait{background:var(--line)}.tag.no{background:var(--red);color:#fff}.tag.dup{background:var(--ink);color:var(--bg)}
+.lbtn{display:flex;gap:6px}
+@media(max-width:600px){.lrow{grid-template-columns:36px minmax(0,1fr)}.lbtn{grid-column:2}}
+.res{display:block;width:100%;text-align:start;background:transparent;border:0;border-top:1px solid var(--line);padding:12px 16px;min-height:56px}
+.res:hover{background:var(--hl)}
+</style>
+<div class="wrap">
+  <section class="panel" id="lot" hidden aria-live="polite">
+    <div class="panel-h"><h2 id="lot-h">Livres scannés</h2><div><button class="btn ghost" id="lot-clear" type="button">Vider</button><button class="btn main" id="lot-save" type="button">Tout ajouter</button></div></div>
+    <div id="lot-list"></div>
+  </section>
+  <section class="panel" id="results" hidden>
+    <div class="panel-h"><h2 id="res-h">Résultats</h2><div><button class="btn ghost" id="res-manual" type="button">Créer à la main</button><button class="btn ghost" id="res-close" type="button">Fermer</button></div></div>
+    <div id="res-list"></div>
+  </section>
+</div>
+
+<style>
+main{padding:20px 0 60px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:14px;align-items:start}
+.serie{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.serie.open{grid-column:1/-1}
+.head{all:unset;box-sizing:border-box;display:block;width:100%;padding:16px 18px;cursor:pointer}
+.head:focus-visible{outline:3px solid var(--red);outline-offset:-3px}
+.type{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:4px;background:var(--ink);color:var(--bg);margin-bottom:8px}
+.type.Manga{background:var(--red);color:#fff}
+.serie h3{font-size:21px}
+.who{margin:6px 0 0;color:var(--mute);font-size:15px}
+.meta{margin:8px 0 0;font-size:15px;font-weight:500}
+.miss{margin:4px 0 0;font-size:14px;color:var(--red);font-weight:700}
+.tomes{border-top:1px solid var(--line);padding:6px 18px 16px}
+.tome{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;align-items:start;padding:10px 0;border-bottom:1px dashed var(--line)}
+.tome>b{font:20px "Dela Gothic One";padding-top:6px}
+.vers{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.v{min-height:44px;padding:6px 12px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);text-align:start;display:flex;flex-direction:column;justify-content:center}
+.v strong{font-size:15px}
+.v small{font-size:13px;color:var(--mute)}
+.v.special{border-color:var(--red)}
+.v.special strong{color:var(--red)}
+.v.plus{border-style:dashed;color:var(--mute);font-weight:700}
+.tome.gap>b,.tome.gap .vers{color:var(--mute)}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.empty{grid-column:1/-1;text-align:center;padding:50px 10px;color:var(--mute)}
+.empty h2{font-size:28px;color:var(--ink);margin-bottom:10px}
+@media(max-width:520px){.tome{grid-template-columns:48px minmax(0,1fr)}}
+</style>
+<main><div class="wrap"><div class="grid" id="list"></div></div></main>
+</div>
+
+<!-- Caméra -->
+<style>
+#cam{position:fixed;inset:0;z-index:50;background:#000;color:#fff;display:flex;flex-direction:column}
+#cam video{flex:1;width:100%;object-fit:cover;min-height:0}
+.cam-frame{position:absolute;left:8%;right:8%;top:35%;height:22%;border:3px solid #fff;border-radius:12px;box-shadow:0 0 0 9999px rgb(0 0 0/.35);pointer-events:none}
+.cam-bar{padding:14px 16px calc(14px + env(safe-area-inset-bottom));display:flex;gap:12px;align-items:center;justify-content:space-between;background:#111}
+.cam-bar p{margin:0;font-size:15px}
+#cam-last{position:absolute;top:calc(16px + env(safe-area-inset-top));left:16px;right:16px;background:#d4213a;padding:10px 14px;border-radius:8px;font-weight:700;text-align:center}
+</style>
+<section id="cam" hidden>
+  <video id="video" playsinline muted></video>
+  <div class="cam-frame"></div>
+  <p id="cam-last" hidden></p>
+  <div class="cam-bar"><p id="cam-info">Vise le code-barres. Les livres s'ajoutent à la liste.</p><button class="btn main" id="cam-close" type="button">Terminé</button></div>
+</section>
+
+<!-- Fiche livre -->
+<style>
+dialog{border:0;border-radius:12px;padding:0;width:min(640px,calc(100vw - 20px));max-height:calc(100dvh - 20px);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0/.55)}
+.dlg{padding:20px}
+.dlg h2{font-size:26px;margin-bottom:6px}
+.note{margin:8px 0 0;padding:10px 12px;border-radius:8px;background:var(--hl);font-size:14px}
+.note:empty{display:none}
+.f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.f label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:700}
+.f .full{grid-column:1/-1}
+.f input,.f select,.f textarea{font-size:16px;font-weight:400;padding:10px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);min-height:46px}
+.acts{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;margin-top:18px}
+.acts div{display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:520px){.f{grid-template-columns:minmax(0,1fr)}}
+</style>
+<dialog id="dlg">
+  <form class="dlg" id="form" method="dialog">
+    <h2 id="f-h">Nouveau livre</h2>
+    <p class="note" id="f-note"></p>
+    <div class="f">
+      <label class="full">Série<input id="f-serie" list="dl-series" required placeholder="Les Carnets de l'apothicaire"></label>
+      <label>Tome<input id="f-tome" type="number" min="0" step="any" inputmode="decimal" placeholder="vide = one-shot"></label>
+      <label>Version<input id="f-version" list="dl-version" placeholder="Normale"></label>
+      <label class="full">Titre du tome (facultatif)<input id="f-titre"></label>
+      <label>Auteur(s)<input id="f-auteur"></label>
+      <label>Éditeur<input id="f-editeur" list="dl-editeur"></label>
+      <label>Type<select id="f-type"></select></label>
+      <label>Prix (€)<input id="f-prix" type="text" inputmode="decimal" placeholder="7,20"></label>
+      <label class="full">Code EAN<input id="f-ean" inputmode="numeric" placeholder="978…"></label>
+      <label class="full">Notes<textarea id="f-notes" rows="2" placeholder="Dédicace, état…"></textarea></label>
+    </div>
+    <div class="acts">
+      <div><button type="button" class="btn danger" id="f-del" hidden>Supprimer</button></div>
+      <div><button type="button" class="btn ghost" id="f-cancel">Annuler</button><button type="submit" class="btn main" id="f-save">Enregistrer</button></div>
+    </div>
+  </form>
+</dialog>
+<datalist id="dl-series"></datalist>
+<datalist id="dl-editeur"></datalist>
+<datalist id="dl-version"><option>Normale</option><option>Collector</option><option>Édition limitée</option><option>Intégrale</option><option>Coffret</option><option>Perfect Edition</option><option>Deluxe</option></datalist>
+
+<!-- Réglages -->
+<style>
+.sec{border-top:1px solid var(--line);padding:16px 0 4px;margin-top:14px}
+.sec h3{font-size:18px;margin-bottom:8px}
+.line{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.line input,.line select{flex:1 1 200px;font-size:16px;padding:10px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);min-height:46px}
+.pills{display:flex;flex-wrap:wrap;gap:8px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:4px 6px 4px 12px;border-radius:999px;border:1.5px solid var(--line);font-size:15px}
+.pill button{border:0;background:transparent;width:32px;height:32px;border-radius:50%;font-size:18px;line-height:1}
+.pill button:hover{background:var(--hl)}
+#imp-txt{width:100%;min-height:110px;font-size:13px;padding:10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);margin-top:8px}
+</style>
+<dialog id="settings">
+  <div class="dlg">
+    <h2>Réglages</h2>
+    <p class="muted" id="me"></p>
+    <div class="sec">
+      <h3>Nom de la collection</h3>
+      <div class="line"><input id="st-name" aria-label="Nom de la collection"><button class="btn" id="st-name-save" type="button">Renommer</button></div>
+    </div>
+    <div class="sec">
+      <h3>Personnes qui partagent cette collection</h3>
+      <p class="muted" style="margin:0 0 8px;font-size:14px">Chaque personne se connecte avec son compte Google. Ajoute son adresse Gmail exacte.</p>
+      <div class="pills" id="st-members"></div>
+      <div class="line"><input id="st-mail" type="email" placeholder="adresse@gmail.com" aria-label="Adresse e-mail à ajouter"><button class="btn" id="st-mail-add" type="button">Ajouter</button></div>
+    </div>
+    <div class="sec">
+      <h3>Types de livres</h3>
+      <div class="pills" id="st-types"></div>
+      <div class="line"><input id="st-type" placeholder="Jeu de rôle, Artbook…" aria-label="Nouveau type"><button class="btn" id="st-type-add" type="button">Ajouter</button></div>
+    </div>
+    <div class="sec" id="st-switch-sec">
+      <h3>Changer de collection</h3>
+      <div class="line"><select id="st-switch" aria-label="Collection"></select><button class="btn" id="st-new-col" type="button">Nouvelle collection</button></div>
+    </div>
+    <div class="sec">
+      <h3>Sauvegarde</h3>
+      <div class="line"><button class="btn" id="st-export" type="button">Télécharger (CSV)</button><button class="btn" id="st-import-show" type="button">Importer un CSV</button></div>
+      <div id="imp" hidden>
+        <textarea id="imp-txt" placeholder="Colle ici le contenu d'un fichier CSV (colonnes serie;tome;version;titre;auteur;editeur;type;prix;ean;notes)"></textarea>
+        <div class="line"><input type="file" id="imp-file" accept=".csv,text/csv" aria-label="Choisir un fichier CSV"><button class="btn main" id="imp-go" type="button">Importer</button></div>
+      </div>
+    </div>
+    <p class="note" id="st-note"></p>
+    <div class="acts"><button class="btn danger" id="st-out" type="button">Se déconnecter</button><button class="btn main" id="st-close" type="button">Fermer</button></div>
+  </div>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
