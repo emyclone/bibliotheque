@@ -142,6 +142,16 @@ function groups() {
     g.prix = num(mostCommon(g.items.filter(i => typeof i.prix === 'number' && !isSpecial(i.version)).map(i => String(i.prix))));
     out.push(g);
   }
+  // séries ajoutées sans aucun tome possédé
+  const have = new Set(out.map(g => g.slug));
+  for (const [id, c] of cats) {
+    if (!c.suivie || have.has(id)) continue;
+    const ts = (c.tomes || []).filter(x => Number.isInteger(x.t));
+    const total = Math.max(0, ...ts.map(x => x.t));
+    out.push({ key: norm(c.serie), slug: id, serie: c.serie, auteur: c.auteur || '', editeur: c.editeur || '', type: c.type || 'Autre', items: [], tomes: new Map(), cat: c, total,
+      missing: Array.from({ length: total }, (_, i) => i + 1), special: 0, value: 0, next: total + 1, suivie: true,
+      prix: num(mostCommon(ts.filter(x => typeof x.prix === 'number').map(x => String(x.prix)))) });
+  }
   return out.sort((a, b) => a.serie.localeCompare(b.serie, 'fr', { sensitivity: 'base' }));
 }
 function slug(k) { return (String(k).replace(/ /g, '-').slice(0, 140)) || 'x'; }
@@ -235,7 +245,7 @@ const findGroup = (serie, fuzzy = true) => {
   return gs.find(g => g.key === k) || (fuzzy ? gs.filter(g => similar(g.serie, serie)).sort((a, b) => b.items.length - a.items.length)[0] : null) || null;
 };
 function duplicatePairs() {
-  const gs = groups(), ign = new Set(store.get('ign-' + (col?.id || ''), [])), out = [];
+  const gs = groups().filter(g => g.items.length), ign = new Set(store.get('ign-' + (col?.id || ''), [])), out = [];
   for (let i = 0; i < gs.length; i++) for (let j = i + 1; j < gs.length; j++) {
     const a = gs[i], b = gs[j], key = [a.key, b.key].sort().join('|');
     if (!ign.has(key) && similar(a.serie, b.serie)) { const [big, small] = a.items.length >= b.items.length ? [a, b] : [b, a]; out.push({ big, small, key }); }
@@ -266,9 +276,9 @@ function render() {
 
   const q = norm(search);
   const shown = gs.filter(g => (filterType === 'Tous' || g.type === filterType) &&
-    (!q || g.items.some(i => { const t = [i.serie, i.auteur, i.editeur, i.titre, i.version].join(' '); return norm(t).includes(q) || fuzzyScore(search, t) >= 0.75; })));
+    (!q || norm([g.serie, g.auteur, g.editeur].join(' ')).includes(q) || fuzzyScore(search, [g.serie, g.auteur, g.editeur].join(' ')) >= 0.75 || g.items.some(i => { const t = [i.serie, i.auteur, i.editeur, i.titre, i.version].join(' '); return norm(t).includes(q) || fuzzyScore(search, t) >= 0.75; })));
   renderSerie();
-  if (!items.length) { $('#list').innerHTML = `<div class="empty"><h2>Ta collection est vide</h2><p>Scanne tes livres à la suite (scannette ou bouton « Scanner »), puis clique sur « Tout ajouter ».</p></div>`; return; }
+  if (!gs.length) { $('#list').innerHTML = `<div class="empty"><h2>Ta collection est vide</h2><p>Scanne tes livres à la suite (scannette ou bouton « Scanner »), puis clique sur « Tout ajouter ».</p></div>`; return; }
   const dups = duplicatePairs();
   $('#dups').hidden = !dups.length || !!currentSlug();
   $('#dups-list').innerHTML = dups.map(d => `<div class="lrow" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">« ${esc(d.small.serie)} » ressemble à « ${esc(d.big.serie)} »</div><div class="s">${d.small.items.length} livre${d.small.items.length > 1 ? 's' : ''} à déplacer dans « ${esc(d.big.serie)} » (${d.big.items.length} livre${d.big.items.length > 1 ? 's' : ''})</div></div>
@@ -278,11 +288,12 @@ function render() {
   $('#list').innerHTML = shown.map(g => {
     const nb = [...g.tomes.keys()].filter(k => k !== null).length + (g.tomes.has(null) ? 1 : 0);
     const count = g.cat?.tomes?.length && g.total ? `${nb} / ${g.total} tomes` : `${nb} tome${nb > 1 ? 's' : ''}`;
+    const suivie = !g.items.length ? '<span class="type" style="background:transparent;color:inherit;border:1.5px solid currentColor;margin-inline-start:6px">Suivie</span>' : '';
     const meta = [count, g.special ? `${g.special} version${g.special > 1 ? 's' : ''} spéciale${g.special > 1 ? 's' : ''}` : '', g.value ? euro(g.value) : ''].filter(Boolean).join(' · ');
-    const first = [...g.items].sort((a, b) => (a.tome ?? 1e9) - (b.tome ?? 1e9) || (isSpecial(a.version) ? 1 : 0) - (isSpecial(b.version) ? 1 : 0))[0];
+    const first = [...g.items].sort((a, b) => (a.tome ?? 1e9) - (b.tome ?? 1e9) || (isSpecial(a.version) ? 1 : 0) - (isSpecial(b.version) ? 1 : 0))[0] || { ean: g.cat?.tomes?.[0]?.ean, couv: '' };
     return `<article class="serie"><a class="head" href="#serie-${esc(g.slug)}">
       ${coverHtml(itemCover(first, g), g.serie.slice(0, 2), 'cv mini')}
-      <div><span class="type ${esc(g.type)}">${esc(g.type)}</span><h3>${esc(g.serie)}</h3>
+      <div><span class="type ${esc(g.type)}">${esc(g.type)}</span>${suivie}<h3>${esc(g.serie)}</h3>
       <p class="who">${esc([g.auteur, g.editeur].filter(Boolean).join(' · ') || 'Auteur et éditeur à compléter')}</p>
       <p class="meta">${esc(meta)}</p>
       ${g.missing.length ? `<p class="miss">Manque : ${(r => r.slice(0, 4).map(rangeLabel).join(', ') + (r.length > 4 ? '…' : ''))(ranges(g.missing))}</p>` : ''}</div>
@@ -301,6 +312,7 @@ function renderSerie() {
   const onPage = !!g;
   $('#sv-refresh').hidden = $('#sv-edit').hidden = isPrev;
   $('#sv-type-l').hidden = !isPrev;
+  $('#sv-prev').hidden = !isPrev;
   $('#sv').hidden = !onPage;
   $('main').hidden = onPage;
   $('#dups').hidden = onPage || !duplicatePairs().length;
@@ -320,7 +332,10 @@ function renderSerie() {
   let st;
   if (isPrev) {
     $('#sv-type').innerHTML = types().map(t => `<option ${t === g.type ? 'selected' : ''}>${esc(t)}</option>`).join('');
-    st = fetching.has(g.slug) ? 'Recherche de tous les tomes de cette série…' : g.cat?.tomes?.length ? `Aperçu : cette série n'est pas encore dans ta collection. ${g.cat.tomes.length} tome${g.cat.tomes.length > 1 ? 's' : ''} trouvé${g.cat.tomes.length > 1 ? 's' : ''}. Coche ceux que tu as (« Je l'ai ») : la série sera créée au premier tome coché.` : 'Aucun tome numéroté trouvé pour cette série. Utilise plutôt le scan ou « À la main ».';
+    const n = g.cat?.tomes?.length || 0;
+    $('#sv-all').textContent = n ? `Ajouter toute la série (${n} tome${n > 1 ? 's' : ''})` : 'Ajouter toute la série';
+    $('#sv-all').disabled = !n || fetching.has(g.slug);
+    st = fetching.has(g.slug) ? (n ? `${n} tome${n > 1 ? 's' : ''} trouvé${n > 1 ? 's' : ''} pour l'instant, recherche des autres…` : 'Recherche de tous les tomes de cette série…') : g.cat?.tomes?.length ? `Aperçu : cette série n'est pas encore dans ta collection. ${g.cat.tomes.length} tome${g.cat.tomes.length > 1 ? 's' : ''} trouvé${g.cat.tomes.length > 1 ? 's' : ''}. Coche ceux que tu as (« Je l'ai »), ajoute toute la série d'un coup, ou ajoute-la sans tome pour la suivre.` : 'Aucun tome numéroté trouvé pour cette série. Utilise plutôt le scan ou « À la main ».';
   }
   else if (fetching.has(g.slug)) st = 'Recherche de la liste des tomes…';
   else if (g.cat?.tomes?.length) st = `Liste des tomes : ${g.cat.tomes.length} trouvé${g.cat.tomes.length > 1 ? 's' : ''} (mise à jour le ${new Date(g.cat.maj).toLocaleDateString('fr-FR')}). Elle peut être incomplète ou se tromper d'édition : pour être sûr d'un tome, scanne son code-barres.`;
@@ -328,7 +343,7 @@ function renderSerie() {
   else st = navigator.onLine ? 'Liste des tomes pas encore cherchée.' : 'Hors ligne : la liste des tomes sera cherchée au retour du réseau.';
   $('#sv-status').textContent = st;
   $('#sv-refresh').disabled = fetching.has(g.slug);
-  $('#sv-from').value ||= g.missing[0] || ''; $('#sv-to').value ||= g.total || '';
+  for (const [id, v] of [['#sv-from', g.missing[0] || ''], ['#sv-to', g.total || '']]) { const el = $(id); if (!el.value || el.value === el.dataset.auto) { el.value = v; el.dataset.auto = String(v); } }
   $('#sv-grid').innerHTML = list.map(t => {
     const own = g.tomes.get(t), c = catBy.get(t);
     const label = t === null ? '—' : 'T' + t;
@@ -353,9 +368,13 @@ function matchesSeries(r, g) { return [r.serie, r.serieAlt].some(n => n && (norm
 async function searchTomes(g, extra = []) {
     const name = g.serie.replace(/["\\]/g, ' ').trim();
     const [b, gg] = await Promise.allSettled([bnfPaged('bib.title all "' + name + '"'), googlePaged('intitle:"' + name + '"')]);
-    let all = [...(b.status === 'fulfilled' ? b.value : []), ...(gg.status === 'fulfilled' ? gg.value : [])];
-    if (b.status === 'rejected' && gg.status === 'rejected') throw new Error('réseau');
-    all = [...all, ...extra].filter(r => Number.isInteger(r.tome) && r.tome > 0 && r.tome < 400 && matchesSeries(r, g));
+    const all = [...(b.status === 'fulfilled' ? b.value : []), ...(gg.status === 'fulfilled' ? gg.value : [])];
+    if (b.status === 'rejected' && gg.status === 'rejected' && !extra.length) throw new Error('réseau');
+    return pickTomes(g, [...all, ...extra]);
+}
+// choisit, pour chaque numéro de tome, la fiche la plus crédible (sans appel réseau)
+function pickTomes(g, all) {
+    all = all.filter(r => Number.isInteger(r.tome) && r.tome > 0 && r.tome < 400 && matchesSeries(r, g));
     // 1. pas de romans, light novels, artbooks… dans une série de BD / manga
     if (!/roman/i.test(g.type)) all = all.filter(r => !/\b(roman|novel|light novel|artbook|art book|guide officiel|fanbook|databook|anime comics|coloriage|calendrier)\b/i.test(norm(r._full || '')));
     // 2. même éditeur
@@ -391,7 +410,7 @@ async function fetchCatalogue(g) {
   fetching.add(g.slug); renderSerie();
   try {
     const tomes = await searchTomes(g);
-    await setDoc(doc(fs, 'collections', col.id, 'catalogue', g.slug), { serie: g.serie, tomes, maj: Date.now() });
+    await setDoc(doc(fs, 'collections', col.id, 'catalogue', g.slug), { ...(g.cat || {}), serie: g.serie, tomes, maj: Date.now() });
   } catch (e) {
     toast(e.code === 'permission-denied' ? 'Impossible d’enregistrer la liste des tomes : mets à jour les règles Firestore (voir le guide).' : 'Liste des tomes introuvable pour le moment (réseau ?).');
   } finally { fetching.delete(g.slug); render(); }
@@ -401,7 +420,7 @@ async function addTomes(g, nums) {
   if (fromPreview) {
     g.type = $('#sv-type').value || g.type;
     justCreated.add(g.slug);
-    setDoc(doc(fs, 'collections', col.id, 'catalogue', g.slug), { serie: g.serie, tomes: g.cat?.tomes || [], maj: Date.now() }).catch(() => {});
+    setDoc(doc(fs, 'collections', col.id, 'catalogue', g.slug), { serie: g.serie, auteur: g.auteur, editeur: g.editeur, type: g.type, tomes: g.cat?.tomes || [], maj: Date.now(), suivie: true }).catch(() => {});
   }
   const catBy = new Map((g.cat?.tomes || []).map(x => [x.t, x]));
   const todo = nums.filter(t => !g.tomes.has(t));
@@ -427,16 +446,30 @@ async function openPreview(seed, extra) {
   $('#results').hidden = true;
   if (location.hash === '#apercu') render(); else location.hash = 'apercu';
   const pg = previewG;
-  fetching.add(pg.slug); render();
-  try {
-    const tomes = await searchTomes(pg, extra);
+  const setTomes = tomes => {
     pg.cat = { tomes, maj: Date.now() };
     pg.total = Math.max(0, ...tomes.map(x => x.t));
     pg.missing = Array.from({ length: pg.total }, (_, i) => i + 1);
     pg.prix = num(mostCommon(tomes.filter(x => typeof x.prix === 'number').map(x => String(x.prix))));
-  } catch { toast('Recherche des tomes impossible pour le moment (réseau ?).'); pg.cat = { tomes: [], maj: Date.now() }; }
+  };
+  setTomes(pickTomes(pg, extra || []));   // affichage immédiat avec les résultats déjà trouvés
+  fetching.add(pg.slug); render();
+  try {
+    const tomes = await searchTomes(pg, extra);
+    if (tomes.length >= (pg.cat?.tomes?.length || 0)) setTomes(tomes);
+  } catch { if (!pg.cat?.tomes?.length) toast('Recherche des tomes impossible pour le moment (réseau ?).'); }
   finally { fetching.delete(pg.slug); render(); }
 }
+$('#sv-follow').addEventListener('click', () => {
+  const g = previewG; if (!g) return;
+  g.type = $('#sv-type').value || g.type;
+  justCreated.add(g.slug);
+  setDoc(doc(fs, 'collections', col.id, 'catalogue', g.slug), { serie: g.serie, auteur: g.auteur, editeur: g.editeur, type: g.type, tomes: g.cat?.tomes || [], maj: Date.now(), suivie: true })
+    .catch(err => toast(err.code === 'permission-denied' ? 'Ajout refusé : mets à jour les règles Firestore (voir le guide).' : 'Erreur d’enregistrement (' + err.code + ').'));
+  previewG = null; history.replaceState(null, '', '#serie-' + g.slug); render();
+  toast(`« ${g.serie} » ajoutée à ta collection, sans tome pour l'instant. Coche tes tomes quand tu veux.`);
+});
+$('#sv-all').addEventListener('click', () => { const g = previewG; if (!g?.cat?.tomes?.length) return; addTomes(g, g.cat.tomes.map(x => x.t)); });
 $('#sv-back').addEventListener('click', () => { history.pushState(null, '', location.pathname); render(); });
 $('#sv-refresh').addEventListener('click', () => { const g = curGroup(); if (g) fetchCatalogue(g); });
 $('#sv-edit').addEventListener('click', () => { const g = curGroup(); if (g) openSerie(g.key); });
@@ -913,6 +946,13 @@ $('#sr-cancel').addEventListener('click', () => $('#serie-dlg').close());
 $('#sr-form').addEventListener('submit', async e => {
   e.preventDefault();
   const serie = $('#sr-serie').value.trim(); if (!serie) return;
+  const cur = groups().find(x => x.key === serieKey);
+  if (cur && !cur.items.length) {
+    const nslug = slug(norm(serie));
+    setDoc(doc(fs, 'collections', col.id, 'catalogue', nslug), { ...(cur.cat || {}), serie, auteur: $('#sr-auteur').value.trim(), editeur: $('#sr-editeur').value.trim(), type: $('#sr-type').value, suivie: true }).catch(err => toast('Erreur (' + err.code + ').'));
+    if (nslug !== cur.slug) { justCreated.add(nslug); deleteDoc(doc(fs, 'collections', col.id, 'catalogue', cur.slug)).catch(() => {}); history.replaceState(null, '', '#serie-' + nslug); }
+    $('#serie-dlg').close(); toast('Série modifiée.'); render(); return;
+  }
   const target = findGroup(serie, false);
   const n = await renameSeries(serieKey, { serie: target && target.key !== serieKey ? target.serie : serie, auteur: $('#sr-auteur').value.trim(), editeur: $('#sr-editeur').value.trim(), type: $('#sr-type').value });
   open.add(norm(serie)); $('#serie-dlg').close();
@@ -922,8 +962,9 @@ $('#sr-form').addEventListener('submit', async e => {
 let srArm = null;
 $('#sr-del').addEventListener('click', () => {
   const b = $('#sr-del'), g = groups().find(x => x.key === serieKey); if (!g) return;
-  if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = `Confirmer : supprimer ${g.items.length} livre${g.items.length > 1 ? 's' : ''}`; clearTimeout(srArm); srArm = setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Supprimer toute la série'; }, 5000); return; }
+  if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = g.items.length ? `Confirmer : supprimer ${g.items.length} livre${g.items.length > 1 ? 's' : ''}` : 'Confirmer : retirer cette série'; clearTimeout(srArm); srArm = setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Supprimer toute la série'; }, 5000); return; }
   for (let i = 0; i < g.items.length; i += 400) { const bt = writeBatch(fs); for (const it of g.items.slice(i, i + 400)) bt.delete(doc(itemsRef(), it.id)); bt.commit().catch(err => toast('Suppression impossible (' + err.code + ').')); }
+  deleteDoc(doc(fs, 'collections', col.id, 'catalogue', g.slug)).catch(() => {});
   $('#serie-dlg').close(); toast(`Série « ${g.serie} » supprimée.`);
 });
 

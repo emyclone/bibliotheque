@@ -230,7 +230,7 @@ main{padding:20px 0 60px}
         <p class="muted" id="sv-who" style="margin:0"></p>
         <p id="sv-stats" style="margin:4px 0 0;font-weight:700"></p>
       </div>
-      <div class="sv-tools"><button class="btn ghost" id="sv-refresh" type="button">Actualiser la liste des tomes</button><button class="btn" id="sv-edit" type="button">Modifier la série</button></div>
+      <div class="sv-tools"><span id="sv-prev" hidden style="display:contents"><button class="btn" id="sv-follow" type="button">Ajouter la série (sans tome)</button><button class="btn main" id="sv-all" type="button">Ajouter toute la série</button></span><button class="btn ghost" id="sv-refresh" type="button">Actualiser la liste des tomes</button><button class="btn" id="sv-edit" type="button">Modifier la série</button></div>
     </div>
     <p id="sv-status"></p>
     <div class="sv-range"><span>J'ai du</span><label>T <input id="sv-from" type="number" min="1" inputmode="numeric" aria-label="Premier tome"></label><span>au</span><label>T <input id="sv-to" type="number" min="1" inputmode="numeric" aria-label="Dernier tome"></label><button class="btn" id="sv-range" type="button">Cocher ces tomes</button><label id="sv-type-l" hidden style="display:flex;gap:6px;align-items:center">Type <select id="sv-type" style="font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);min-height:44px"></select></label></div>
