@@ -199,6 +199,36 @@ function similar(a, b) {
   if (x.slice(0, 3) !== y.slice(0, 3) || x.slice(-3) !== y.slice(-3)) return false; // évite « Dragon Ball » / « Dragon Ball Z »
   return lev(x, y) <= (Math.max(x.length, y.length) > 15 ? 2 : 1);
 }
+// ---- recherche tolérante : majuscules, accents, ponctuation, fautes de frappe, mots incomplets ----
+const STOP = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'l', 'd', 'a', 'au', 'aux', 'et', 'en', 'un', 'une', 'of', 'the', 'and', 'to', 'tome', 't', 'vol', 'volume']);
+function wordScore(qw, words) {
+  let best = 0;
+  for (const w of words) {
+    if (w === qw) return 1;
+    if (qw.length >= 2 && w.startsWith(qw)) { best = Math.max(best, 0.9); continue; }
+    if (qw.length >= 4) {
+      const d = lev(qw, w);
+      if (d === 1) best = Math.max(best, 0.8);
+      else if (d === 2 && qw.length >= 7) best = Math.max(best, 0.65);
+      else if (w.length > qw.length && lev(qw, w.slice(0, qw.length)) <= 1) best = Math.max(best, 0.7); // début de mot avec une faute
+    }
+  }
+  return best;
+}
+// 0 à 1 : à quel point « text » correspond à ce que l'utilisateur a tapé
+function fuzzyScore(query, text) {
+  const qws = norm(query).split(' ').filter(w => w && !STOP.has(w));
+  if (!qws.length) return 0;
+  const words = norm(text).split(' ').filter(Boolean);
+  return qws.reduce((sum, w) => sum + wordScore(w, words), 0) / qws.length;
+}
+const knownSeries = () => [...new Set([...groups().map(g => g.serie), ...[...cats.values()].map(c => c.serie), ...store.get('known', [])].filter(Boolean))];
+function rememberSeries(names) { const k = store.get('known', []); for (const n of names) if (n && !k.some(x => norm(x) === norm(n))) k.unshift(n); store.set('known', k.slice(0, 400)); }
+function didYouMean(text) {
+  let best = null, bs = 0;
+  for (const n of knownSeries()) { if (norm(n) === norm(text)) return null; const sc = fuzzyScore(text, n); if (sc > bs) { bs = sc; best = n; } }
+  return bs >= 0.7 ? best : null;
+}
 const findGroup = (serie, fuzzy = true) => {
   const k = norm(serie); if (!k) return null;
   const gs = groups();
@@ -230,19 +260,20 @@ function render() {
   $('#s-vols').textContent = items.length;
   $('#s-val').textContent = euro(items.reduce((s, i) => s + (typeof i.prix === 'number' ? i.prix : 0), 0)) || '0 €';
   $('#dl-series').innerHTML = gs.map(g => `<option value="${esc(g.serie)}"></option>`).join('');
+  $('#dl-known').innerHTML = knownSeries().slice(0, 300).map(n => `<option value="${esc(n)}"></option>`).join('');
   $('#dl-editeur').innerHTML = [...new Set(items.map(i => i.editeur).filter(Boolean))].sort().map(e => `<option value="${esc(e)}"></option>`).join('');
   renderTypes();
 
   const q = norm(search);
   const shown = gs.filter(g => (filterType === 'Tous' || g.type === filterType) &&
-    (!q || g.items.some(i => norm([i.serie, i.auteur, i.editeur, i.titre, i.version].join(' ')).includes(q))));
+    (!q || g.items.some(i => { const t = [i.serie, i.auteur, i.editeur, i.titre, i.version].join(' '); return norm(t).includes(q) || fuzzyScore(search, t) >= 0.75; })));
   renderSerie();
   if (!items.length) { $('#list').innerHTML = `<div class="empty"><h2>Ta collection est vide</h2><p>Scanne tes livres à la suite (scannette ou bouton « Scanner »), puis clique sur « Tout ajouter ».</p></div>`; return; }
   const dups = duplicatePairs();
   $('#dups').hidden = !dups.length || !!currentSlug();
   $('#dups-list').innerHTML = dups.map(d => `<div class="lrow" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">« ${esc(d.small.serie)} » ressemble à « ${esc(d.big.serie)} »</div><div class="s">${d.small.items.length} livre${d.small.items.length > 1 ? 's' : ''} à déplacer dans « ${esc(d.big.serie)} » (${d.big.items.length} livre${d.big.items.length > 1 ? 's' : ''})</div></div>
     <div class="lbtn"><button class="btn main" type="button" data-merge="${esc(d.small.key)}" data-into="${esc(d.big.key)}">Fusionner</button><button class="btn ghost" type="button" data-ign="${esc(d.key)}">Ce sont 2 séries</button></div></div>`).join('');
-  if (!shown.length) { $('#list').innerHTML = `<div class="empty"><p>Aucune série ne correspond. Appuie sur Entrée pour chercher « ${esc(search)} » dans les bases de livres.</p></div>`; return; }
+  if (!shown.length) { $('#list').innerHTML = `<div class="empty"><p>Aucune série de ta collection ne correspond à « ${esc(search)} ».${$('#results').hidden ? ' Appuie sur Entrée pour chercher dans les bases de livres.' : ''}</p></div>`; return; }
 
   $('#list').innerHTML = shown.map(g => {
     const nb = [...g.tomes.keys()].filter(k => k !== null).length + (g.tomes.has(null) ? 1 : 0);
@@ -759,10 +790,38 @@ async function titleSearch(text) {
   $('#results').hidden = false;
   $('#res-h').textContent = `Recherche « ${text} »…`;
   $('#res-list').innerHTML = '';
-  const [b, g] = await Promise.allSettled([bnf('bib.title all "' + text.replace(/"/g, '') + '"', 20), google('intitle:' + text, 30)]);
-  const all = [...(b.status === 'fulfilled' ? b.value : []), ...(g.status === 'fulfilled' ? g.value : [])];
+  // les bases cherchent des mots entiers : le dernier mot tapé est peut-être incomplet (« chroni »)
+  const words = norm(text).split(' ').filter(Boolean);
+  const last = /\s$/.test(text) ? '' : words[words.length - 1] || '';
+  const full = last ? words.slice(0, -1) : words;
+  const tries = [
+    bnf('bib.title all "' + [...full, last ? last + '*' : ''].join(' ').trim() + '"', 20),
+    google(words.map(w => 'intitle:' + w).join(' '), 30)
+  ];
+  if (last && full.length) tries.push(google(full.map(w => 'intitle:' + w).join(' '), 40));
+  if (last && last.length >= 3) tries.push(bnf('bib.title all "' + full.join(' ') + '"', 30));
+  const res = await Promise.allSettled(tries);
+  const all = res.flatMap(r => r.status === 'fulfilled' ? r.value : []);
   const seen = new Set();
-  const raw = all.filter(r => r.serie && !(r.ean && seen.has(r.ean)) && (r.ean ? seen.add(r.ean) : true));
+  let raw = all.filter(r => r.serie && !(r.ean && seen.has(r.ean)) && (r.ean ? seen.add(r.ean) : true));
+  // garde en priorité les livres dont un mot commence par le mot incomplet
+  if (last) { const keep = raw.filter(r => norm([r.serie, r.serieAlt, r.titre, r._full].join(' ')).split(' ').some(w => w.startsWith(last))); if (keep.length) raw = keep; }
+  if (!raw.length && res.every(r => r.status === 'rejected')) { $('#res-h').textContent = 'Recherche impossible (réseau ?)'; return; }
+  // rien trouvé : un mot contient peut-être une faute → on relance sans chacun des mots, puis on garde ce qui ressemble
+  let approx = false;
+  const fz = r => fuzzyScore(text, [r.serie, r.serieAlt, r.titre, r._full].join(' '));
+  if (!raw.length) {
+    const sig = words.filter(w => !STOP.has(w));
+    if (sig.length >= 2) {
+      $('#res-h').textContent = `Recherche élargie pour « ${text} »…`;
+      const more = await Promise.allSettled(sig.slice(0, 4).map(skip => google(sig.filter(w => w !== skip).map(w => 'intitle:' + w).join(' '), 40)));
+      const seen2 = new Set();
+      raw = more.flatMap(r => r.status === 'fulfilled' ? r.value : []).filter(r => r.serie && !(r.ean && seen2.has(r.ean)) && (r.ean ? seen2.add(r.ean) : true)).filter(r => fz(r) >= 0.6);
+      approx = raw.length > 0;
+    }
+  }
+  raw.sort((a, b) => fz(b) - fz(a));
+  { const good = raw.filter(r => fz(r) >= 0.5); if (good.length) raw = good; } // écarte ce qui ne ressemble qu'à un seul mot sur plusieurs
   resCache = raw.map(r => ({ ...harmonize(r), serieAlt: r.serieAlt }));
   // regroupe les livres par série
   const names = new Set(resCache.map(r => norm(r.serie)));
@@ -779,7 +838,11 @@ async function titleSearch(text) {
     const tomes = new Set(rs.filter(r => typeof r.tome === 'number').map(r => r.tome));
     return { key: k, rs, serie: mostCommon((own.length ? own : rs).map(r => r.serie)) || rs[0].serie, editeur: mostCommon(rs.map(r => r.editeur)), auteur: mostCommon(rs.map(r => r.auteur)), type: mostCommon(rs.map(r => r.type)), n: tomes.size, first: rs.filter(r => r.ean).sort((a, b) => (a.tome ?? 999) - (b.tome ?? 999))[0] };
   }).filter(x => x.n > 0).sort((a, b) => b.n - a.n || b.rs.length - a.rs.length);
-  $('#res-h').textContent = resCache.length ? `Résultats pour « ${text} »` : `Rien trouvé pour « ${text} »`;
+  rememberSeries(resGroups.map(x => x.serie));
+  render();
+  $('#res-h').textContent = resCache.length ? `${approx ? 'Résultats approchants' : 'Résultats'} pour « ${text} »` : `Rien trouvé pour « ${text} »`;
+  const dym = didYouMean(text);
+  const dymHtml = dym && !resGroups.some(x => norm(x.serie) === norm(dym)) ? `<button type="button" class="res dym" data-dym="${esc(dym)}">Tu voulais dire <b>${esc(dym)}</b> ?</button>` : '';
   const gHtml = resGroups.map((x, i) => {
     const mine = findGroup(x.serie);
     return `<div class="lrow" style="grid-template-columns:56px minmax(0,1fr) auto">${coverHtml([...eanCovers(x.first?.ean), x.first?.couv], x.serie.slice(0, 2), 'cv mini')}
@@ -787,10 +850,12 @@ async function titleSearch(text) {
       <div class="lbtn"><button class="btn ${mine ? 'ghost' : 'main'}" type="button" data-grp="${i}">${mine ? 'Ouvrir ma série' : 'Voir les tomes'}</button></div></div>`;
   }).join('');
   const bHtml = resCache.map((r, i) => `<button type="button" class="res" data-res="${i}"><b>${esc(r.serie)}${typeof r.tome === 'number' ? ' — T' + esc(r.tome) : ''}</b>${r.version && r.version !== 'Normale' ? ' · ' + esc(r.version) : ''}<br><span class="muted" style="font-size:14px">${esc([r.titre, r.auteur, r.editeur, euro(r.prix), r.ean, r.src].filter(Boolean).join(' · '))}</span></button>`).join('');
-  $('#res-list').innerHTML = (gHtml ? `<p class="res-sec">Séries trouvées</p>${gHtml}` : '') + (bHtml ? `<p class="res-sec">Livres un par un</p>${bHtml}` : '')
+  $('#res-list').innerHTML = dymHtml + (gHtml ? `<p class="res-sec">Séries trouvées</p>${gHtml}` : '') + (bHtml ? `<p class="res-sec">Livres un par un</p>${bHtml}` : '')
     || `<p style="padding:12px 16px;margin:0" class="muted">Essaie avec moins de mots, ou crée la fiche à la main.</p>`;
 }
 $('#res-list').addEventListener('click', e => {
+  const dy = e.target.closest('[data-dym]');
+  if (dy) { const n = dy.dataset.dym; $('#q').value = n; search = n; render(); const g = findGroup(n); if (g) { $('#results').hidden = true; location.hash = 'serie-' + g.slug; } else titleSearch(n); return; }
   const gb = e.target.closest('[data-grp]');
   if (gb) { const x = resGroups[+gb.dataset.grp]; if (x) openPreview({ serie: x.serie, editeur: x.editeur, auteur: x.auteur, type: x.type }, x.rs); return; }
   const b = e.target.closest('[data-res]'); if (!b) return;
@@ -807,6 +872,8 @@ $('#bar').addEventListener('submit', e => {
   const v = $('#q').value.trim(); if (!v) return;
   const d = v.replace(/[\s-]/g, '');
   if (/^\d{8,13}$/.test(d)) { $('#q').value = ''; search = ''; render(); const r = addToLot(d); if (r && r.status === 'doublon') toast('Déjà dans ta collection : ' + lotLabel(r) + ' (' + (r.data.version || 'Normale') + ')'); return; }
+  const exact = groups().find(g => g.key === norm(v));
+  if (exact) { $('#q').value = ''; search = ''; location.hash = 'serie-' + exact.slug; return; }
   titleSearch(v);
 });
 $('#q').addEventListener('input', () => { const v = $('#q').value; search = /^\d[\d\s-]*$/.test(v.trim()) ? '' : v; render(); });
