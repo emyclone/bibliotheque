@@ -260,16 +260,21 @@ function render() {
 }
 
 /* ================= page d'une série ================= */
-function currentSlug() { const h = decodeURIComponent(location.hash.slice(1)); return h.startsWith('serie-') ? h.slice(6) : null; }
+let previewG = null; const justCreated = new Set();
+function currentSlug() { const h = decodeURIComponent(location.hash.slice(1)); return h === 'apercu' ? '§apercu' : h.startsWith('serie-') ? h.slice(6) : null; }
 function renderSerie() {
   const sl = currentSlug();
-  const g = sl ? groups().find(x => x.slug === sl) : null;
+  const isPrev = sl === '§apercu';
+  const g = isPrev ? previewG : (sl ? groups().find(x => x.slug === sl) : null);
+  if (isPrev && !previewG) { history.replaceState(null, '', location.pathname); }
   const onPage = !!g;
+  $('#sv-refresh').hidden = $('#sv-edit').hidden = isPrev;
+  $('#sv-type-l').hidden = !isPrev;
   $('#sv').hidden = !onPage;
   $('main').hidden = onPage;
   $('#dups').hidden = onPage || !duplicatePairs().length;
   $('#types').hidden = onPage;
-  if (sl && !g && items.length) { history.replaceState(null, '', location.pathname); }
+  if (sl && !isPrev && !g && items.length && !justCreated.has(sl)) { history.replaceState(null, '', location.pathname); }
   if (!g) return;
   const catBy = new Map((g.cat?.tomes || []).map(x => [x.t, x]));
   const nums = new Set([...g.tomes.keys()].filter(k => k !== null));
@@ -282,7 +287,11 @@ function renderSerie() {
   $('#sv-who').textContent = [g.type, g.auteur, g.editeur].filter(Boolean).join(' · ');
   $('#sv-stats').textContent = [g.cat?.tomes?.length ? `${owned} tome${owned > 1 ? 's' : ''} sur ${g.total}` : `${owned} tome${owned > 1 ? 's' : ''}`, g.special ? `${g.special} version${g.special > 1 ? 's' : ''} spéciale${g.special > 1 ? 's' : ''}` : '', g.value ? euro(g.value) : ''].filter(Boolean).join(' · ');
   let st;
-  if (fetching.has(g.slug)) st = 'Recherche de la liste des tomes…';
+  if (isPrev) {
+    $('#sv-type').innerHTML = types().map(t => `<option ${t === g.type ? 'selected' : ''}>${esc(t)}</option>`).join('');
+    st = fetching.has(g.slug) ? 'Recherche de tous les tomes de cette série…' : g.cat?.tomes?.length ? `Aperçu : cette série n'est pas encore dans ta collection. ${g.cat.tomes.length} tome${g.cat.tomes.length > 1 ? 's' : ''} trouvé${g.cat.tomes.length > 1 ? 's' : ''}. Coche ceux que tu as (« Je l'ai ») : la série sera créée au premier tome coché.` : 'Aucun tome numéroté trouvé pour cette série. Utilise plutôt le scan ou « À la main ».';
+  }
+  else if (fetching.has(g.slug)) st = 'Recherche de la liste des tomes…';
   else if (g.cat?.tomes?.length) st = `Liste des tomes : ${g.cat.tomes.length} trouvé${g.cat.tomes.length > 1 ? 's' : ''} (mise à jour le ${new Date(g.cat.maj).toLocaleDateString('fr-FR')}). Elle peut être incomplète ou se tromper d'édition : pour être sûr d'un tome, scanne son code-barres.`;
   else if (g.cat) st = 'Aucune liste de tomes trouvée pour cette série dans les bases. Seuls tes tomes sont affichés.';
   else st = navigator.onLine ? 'Liste des tomes pas encore cherchée.' : 'Hors ligne : la liste des tomes sera cherchée au retour du réseau.';
@@ -304,29 +313,27 @@ function renderSerie() {
             : (t === null ? '' : `<button type="button" class="have" data-have="${t}">Je l'ai</button>`)}
       </div></div>`;
   }).join('');
-  if (!g.cat && navigator.onLine && !fetching.has(g.slug)) fetchCatalogue(g);
+  if (!isPrev && !g.cat && navigator.onLine && !fetching.has(g.slug) && !justCreated.has(g.slug)) fetchCatalogue(g);
 }
 window.addEventListener('hashchange', () => { $('#sv-from').value = ''; $('#sv-to').value = ''; render(); window.scrollTo(0, 0); });
 
 /* ================= liste de tous les tomes d'une série ================= */
-async function fetchCatalogue(g) {
-  if (fetching.has(g.slug)) return;
-  fetching.add(g.slug); renderSerie();
-  try {
+function matchesSeries(r, g) { return [r.serie, r.serieAlt].some(n => n && (norm(n) === g.key || similar(n, g.serie))); }
+async function searchTomes(g, extra = []) {
     const name = g.serie.replace(/["\\]/g, ' ').trim();
     const [b, gg] = await Promise.allSettled([bnfPaged('bib.title all "' + name + '"'), googlePaged('intitle:"' + name + '"')]);
     let all = [...(b.status === 'fulfilled' ? b.value : []), ...(gg.status === 'fulfilled' ? gg.value : [])];
     if (b.status === 'rejected' && gg.status === 'rejected') throw new Error('réseau');
-    all = all.filter(r => r.serie && Number.isInteger(r.tome) && r.tome > 0 && r.tome < 400 && (norm(r.serie) === g.key || similar(r.serie, g.serie)));
+    all = [...all, ...extra].filter(r => Number.isInteger(r.tome) && r.tome > 0 && r.tome < 400 && matchesSeries(r, g));
     // 1. pas de romans, light novels, artbooks… dans une série de BD / manga
     if (!/roman/i.test(g.type)) all = all.filter(r => !/\b(roman|novel|light novel|artbook|art book|guide officiel|fanbook|databook|anime comics|coloriage|calendrier)\b/i.test(norm(r._full || '')));
     // 2. même éditeur
     const pub = norm(g.editeur).split(' ')[0];
     if (pub) { const same = all.filter(r => !r.editeur || norm(r.editeur).includes(pub)); if (same.length) all = same; }
-    // 3. même début de code EAN que tes livres (le code contient l'identifiant de l'éditeur)
+    // 3. début de code EAN de tes livres : sert seulement à départager (score)
     const owned = g.items.map(i => i.ean).filter(e => /^97[89]\d{10}$/.test(e || ''));
     const pref = owned.length ? mostCommon(owned.map(e => e.slice(0, 8))) : '';
-    if (pref) { const same = all.filter(r => !r.ean || r.ean.startsWith(pref)); if (same.length) all = same; }
+    // (pas de filtre strict sur le code : un éditeur peut changer de préfixe, ex. 978-2-8094 → 979-10-391)
     // 4. prix cohérent avec la série (un roman ou un coffret coûte bien plus cher)
     if (g.prix) all = all.filter(r => !(typeof r.prix === 'number' && (r.prix > g.prix * 1.6 || r.prix < g.prix * 0.6)) || isSpecial(r.version));
     const ownedEan = new Map(g.items.filter(i => i.ean && !isSpecial(i.version)).map(i => [i.tome, i.ean]));
@@ -346,13 +353,25 @@ async function fetchCatalogue(g) {
       for (const k of ['ean', 'titre', 'prix', 'couv']) { cur[k] = best[k]; if (cur[k] === null || cur[k] === undefined || cur[k] === '') cur[k] = twins.find(r => r[k] !== null && r[k] !== undefined && r[k] !== '')?.[k]; }
       cur.src = [...new Set([best, ...twins].map(r => r.src))].join(' + ');
     }
-    const tomes = [...by.values()].sort((a, b) => a.t - b.t).map(x => ({ t: x.t, ean: x.ean || '', titre: x.titre || '', prix: x.prix ?? null, couv: x.couv || '', autres: x.autres, src: x.src || '' }));
+    return [...by.values()].sort((a, b) => a.t - b.t).map(x => ({ t: x.t, ean: x.ean || '', titre: x.titre || '', prix: x.prix ?? null, couv: x.couv || '', autres: x.autres, src: x.src || '' }));
+}
+async function fetchCatalogue(g) {
+  if (fetching.has(g.slug)) return;
+  fetching.add(g.slug); renderSerie();
+  try {
+    const tomes = await searchTomes(g);
     await setDoc(doc(fs, 'collections', col.id, 'catalogue', g.slug), { serie: g.serie, tomes, maj: Date.now() });
   } catch (e) {
     toast(e.code === 'permission-denied' ? 'Impossible d’enregistrer la liste des tomes : mets à jour les règles Firestore (voir le guide).' : 'Liste des tomes introuvable pour le moment (réseau ?).');
   } finally { fetching.delete(g.slug); render(); }
 }
 async function addTomes(g, nums) {
+  const fromPreview = g === previewG;
+  if (fromPreview) {
+    g.type = $('#sv-type').value || g.type;
+    justCreated.add(g.slug);
+    setDoc(doc(fs, 'collections', col.id, 'catalogue', g.slug), { serie: g.serie, tomes: g.cat?.tomes || [], maj: Date.now() }).catch(() => {});
+  }
   const catBy = new Map((g.cat?.tomes || []).map(x => [x.t, x]));
   const todo = nums.filter(t => !g.tomes.has(t));
   if (!todo.length) { toast('Tu as déjà tous ces tomes.'); return; }
@@ -365,9 +384,28 @@ async function addTomes(g, nums) {
     b.commit().catch(err => toast('Erreur d’enregistrement (' + err.code + ').'));
   }
   toast(todo.length === 1 ? `T${todo[0]} ajouté à ta collection.` : `${todo.length} tomes ajoutés (${rangeLabelList(todo)}).`);
+  if (fromPreview) { previewG = null; history.replaceState(null, '', '#serie-' + g.slug); render(); }
 }
 const rangeLabelList = a => ranges(a).map(rangeLabel).join(', ');
-const curGroup = () => { const sl = currentSlug(); return sl ? groups().find(x => x.slug === sl) : null; };
+const curGroup = () => { const sl = currentSlug(); return sl === '§apercu' ? previewG : sl ? groups().find(x => x.slug === sl) : null; };
+async function openPreview(seed, extra) {
+  const existing = findGroup(seed.serie);
+  if (existing) { location.hash = 'serie-' + existing.slug; return; }
+  const key = norm(seed.serie);
+  previewG = { key, slug: slug(key), serie: seed.serie, auteur: seed.auteur || '', editeur: seed.editeur || '', type: seed.type || types()[0], prix: null, tomes: new Map(), items: [], cat: null, total: 0, missing: [], special: 0, value: 0 };
+  $('#results').hidden = true;
+  if (location.hash === '#apercu') render(); else location.hash = 'apercu';
+  const pg = previewG;
+  fetching.add(pg.slug); render();
+  try {
+    const tomes = await searchTomes(pg, extra);
+    pg.cat = { tomes, maj: Date.now() };
+    pg.total = Math.max(0, ...tomes.map(x => x.t));
+    pg.missing = Array.from({ length: pg.total }, (_, i) => i + 1);
+    pg.prix = num(mostCommon(tomes.filter(x => typeof x.prix === 'number').map(x => String(x.prix))));
+  } catch { toast('Recherche des tomes impossible pour le moment (réseau ?).'); pg.cat = { tomes: [], maj: Date.now() }; }
+  finally { fetching.delete(pg.slug); render(); }
+}
 $('#sv-back').addEventListener('click', () => { history.pushState(null, '', location.pathname); render(); });
 $('#sv-refresh').addEventListener('click', () => { const g = curGroup(); if (g) fetchCatalogue(g); });
 $('#sv-edit').addEventListener('click', () => { const g = curGroup(); if (g) openSerie(g.key); });
@@ -400,10 +438,11 @@ function guessVersion(t) {
   if (/deluxe/.test(s)) return 'Deluxe';
   return '';
 }
+function roman(r) { const v = { i: 1, v: 5, x: 10, l: 50, c: 100 }; let n = 0; r = r.toLowerCase(); for (let i = 0; i < r.length; i++) { const a = v[r[i]], b = v[r[i + 1]] || 0; n += a < b ? -a : a; } return n; }
 function parseTitle(t) {
   t = String(t || '').trim();
-  let m = t.match(/^(.*?)[\s,.:;–—-]*\b(?:t(?:ome)?|vol(?:ume)?|n°|no|#)\.?\s*0*(\d+(?:[.,]\d)?)\b\s*[:.\-–—]?\s*(.*)$/i);
-  if (m && m[1].trim()) return { serie: m[1].trim(), tome: num(m[2]), titre: m[3].trim() };
+  let m = t.match(/^(.*?)[\s,.:;–—-]*\b(?:t(?:ome)?|vol(?:ume)?|n°|no|#)\.?\s*0*(\d+(?:[.,]\d)?|[ivxlc]{1,6})\b\s*[:.\-–—]?\s*(.*)$/i);
+  if (m && m[1].trim()) return { serie: m[1].trim(), tome: /^\d/.test(m[2]) ? num(m[2]) : roman(m[2]), titre: m[3].trim() };
   m = t.match(/^(.*\D)\s+0*(\d{1,3})$/);
   if (m) return { serie: m[1].replace(/[\s,.:;–—-]+$/, '').trim(), tome: num(m[2]), titre: '' };
   return { serie: t, tome: null, titre: '' };
@@ -421,7 +460,11 @@ function parseBnfRecord(rec) {
   const titre200 = sf(f200, 'a');
   const part = sf(f200, 'h'), partTitle = sf(f200, 'i');
   if (f461 && sf(f461, 't')) { out.serie = sf(f461, 't'); out.tome = num((sf(f461, 'v').match(/\d+(?:[.,]\d)?/) || [])[0]); out.titre = titre200 !== out.serie ? titre200 : partTitle; }
-  else if (part) { out.serie = titre200; out.tome = num((part.match(/\d+(?:[.,]\d)?/) || [])[0]); out.titre = partTitle; }
+  else if (part) {
+    out.serie = titre200; out.titre = partTitle;
+    const pn = part.match(/\d+(?:[.,]\d)?/); out.tome = pn ? num(pn[0]) : (/\b([ivxlc]{1,6})\b/i.test(part) ? roman(part.match(/\b([ivxlc]{1,6})\b/i)[1]) : null);
+    const e = sf(f200, 'e'); if (e && e.length < 40 && !/\d/.test(e)) out.serieAlt = titre200 + ' : ' + e;
+  }
   else if (f225 && sf(f225, 'v') && /\d/.test(sf(f225, 'v')) && !titre200) { out.serie = sf(f225, 'a'); out.tome = num((sf(f225, 'v').match(/\d+/) || [])[0]); }
   else Object.assign(out, parseTitle(titre200));
   out.version = guessVersion([titre200, sf(f200, 'e'), sf(df('010')[0], 'b')].join(' '));
@@ -711,23 +754,50 @@ $('#f-del').addEventListener('click', async () => {
 
 /* ================= barre : scannette / titre ================= */
 let resCache = [];
+let resGroups = [];
 async function titleSearch(text) {
   $('#results').hidden = false;
   $('#res-h').textContent = `Recherche « ${text} »…`;
   $('#res-list').innerHTML = '';
-  const [b, g] = await Promise.allSettled([bnf('bib.title all "' + text.replace(/"/g, '') + '"', 8), google('intitle:' + text + ' ' , 12)]);
+  const [b, g] = await Promise.allSettled([bnf('bib.title all "' + text.replace(/"/g, '') + '"', 20), google('intitle:' + text, 30)]);
   const all = [...(b.status === 'fulfilled' ? b.value : []), ...(g.status === 'fulfilled' ? g.value : [])];
   const seen = new Set();
-  resCache = all.filter(r => r.serie && !(r.ean && seen.has(r.ean)) && (r.ean ? seen.add(r.ean) : true)).map(harmonize);
+  const raw = all.filter(r => r.serie && !(r.ean && seen.has(r.ean)) && (r.ean ? seen.add(r.ean) : true));
+  resCache = raw.map(r => ({ ...harmonize(r), serieAlt: r.serieAlt }));
+  // regroupe les livres par série
+  const names = new Set(resCache.map(r => norm(r.serie)));
+  const gm = new Map();
+  for (const r of resCache) {
+    let k = norm(r.serie);
+    if (r.serieAlt && names.has(norm(r.serieAlt))) k = norm(r.serieAlt);
+    const sim = [...gm.keys()].find(x => similar(x, k)); if (sim) k = sim;
+    if (!gm.has(k)) gm.set(k, []);
+    gm.get(k).push(r);
+  }
+  resGroups = [...gm.entries()].map(([k, rs]) => {
+    const own = rs.filter(r => norm(r.serie) === k);
+    const tomes = new Set(rs.filter(r => typeof r.tome === 'number').map(r => r.tome));
+    return { key: k, rs, serie: mostCommon((own.length ? own : rs).map(r => r.serie)) || rs[0].serie, editeur: mostCommon(rs.map(r => r.editeur)), auteur: mostCommon(rs.map(r => r.auteur)), type: mostCommon(rs.map(r => r.type)), n: tomes.size, first: rs.filter(r => r.ean).sort((a, b) => (a.tome ?? 999) - (b.tome ?? 999))[0] };
+  }).filter(x => x.n > 0).sort((a, b) => b.n - a.n || b.rs.length - a.rs.length);
   $('#res-h').textContent = resCache.length ? `Résultats pour « ${text} »` : `Rien trouvé pour « ${text} »`;
-  $('#res-list').innerHTML = resCache.map((r, i) => `<button type="button" class="res" data-res="${i}"><b>${esc(r.serie)}${typeof r.tome === 'number' ? ' — T' + esc(r.tome) : ''}</b>${r.version && r.version !== 'Normale' ? ' · ' + esc(r.version) : ''}<br><span class="muted" style="font-size:14px">${esc([r.titre, r.auteur, r.editeur, euro(r.prix), r.ean, r.src].filter(Boolean).join(' · '))}</span></button>`).join('')
+  const gHtml = resGroups.map((x, i) => {
+    const mine = findGroup(x.serie);
+    return `<div class="lrow" style="grid-template-columns:56px minmax(0,1fr) auto">${coverHtml([...eanCovers(x.first?.ean), x.first?.couv], x.serie.slice(0, 2), 'cv mini')}
+      <div><div class="t">${esc(x.serie)}</div><div class="s">${esc([x.editeur, x.auteur, x.n + ' tome' + (x.n > 1 ? 's' : '') + ' dans ces résultats'].filter(Boolean).join(' · '))}</div></div>
+      <div class="lbtn"><button class="btn ${mine ? 'ghost' : 'main'}" type="button" data-grp="${i}">${mine ? 'Ouvrir ma série' : 'Voir les tomes'}</button></div></div>`;
+  }).join('');
+  const bHtml = resCache.map((r, i) => `<button type="button" class="res" data-res="${i}"><b>${esc(r.serie)}${typeof r.tome === 'number' ? ' — T' + esc(r.tome) : ''}</b>${r.version && r.version !== 'Normale' ? ' · ' + esc(r.version) : ''}<br><span class="muted" style="font-size:14px">${esc([r.titre, r.auteur, r.editeur, euro(r.prix), r.ean, r.src].filter(Boolean).join(' · '))}</span></button>`).join('');
+  $('#res-list').innerHTML = (gHtml ? `<p class="res-sec">Séries trouvées</p>${gHtml}` : '') + (bHtml ? `<p class="res-sec">Livres un par un</p>${bHtml}` : '')
     || `<p style="padding:12px 16px;margin:0" class="muted">Essaie avec moins de mots, ou crée la fiche à la main.</p>`;
 }
 $('#res-list').addEventListener('click', e => {
+  const gb = e.target.closest('[data-grp]');
+  if (gb) { const x = resGroups[+gb.dataset.grp]; if (x) openPreview({ serie: x.serie, editeur: x.editeur, auteur: x.auteur, type: x.type }, x.rs); return; }
   const b = e.target.closest('[data-res]'); if (!b) return;
   const r = resCache[+b.dataset.res];
   const dup = r.ean && inCollection(r.ean).length;
-  openForm({ version: 'Normale', ...r, version: r.version || 'Normale' }, { mode: 'new' }, (dup ? 'Attention : ce code EAN est déjà dans ta collection. ' : '') + 'Infos trouvées via ' + r.src + ' : vérifie-les avant d’enregistrer.');
+  const { serieAlt, ...clean } = r;
+  openForm({ version: 'Normale', ...clean, version: r.version || 'Normale' }, { mode: 'new' }, (dup ? 'Attention : ce code EAN est déjà dans ta collection. ' : '') + 'Infos trouvées via ' + r.src + ' : vérifie-les avant d’enregistrer.');
 });
 $('#res-close').addEventListener('click', () => { $('#results').hidden = true; });
 $('#res-manual').addEventListener('click', () => { const v = $('#q').value.trim(); const g = findGroup(v); openForm(g ? { serie: g.serie, auteur: g.auteur, editeur: g.editeur, type: g.type, tome: g.next } : { serie: v }); });
