@@ -513,11 +513,31 @@ async function lookupLot(e) {
   const cur = lot.find(x => x.lid === e.lid); if (!cur) return;
   if (r) { cur.data = { version: 'Normale', ...r, version: r.version || 'Normale' }; cur.status = 'ok'; }
   else { cur.status = navigator.onLine ? 'inconnu' : 'recherche'; cur.sel = false; }
+  if (checkConflict(cur)) toast(`Litige : tu as déjà ${lotLabel(cur)} avec un autre code. Choisis quoi faire dans « Livres scannés ».`);
   saveLot(); renderLot();
+}
+// Litige : même série, même tome, même version… mais un autre code EAN
+function conflictFor(e) {
+  const d = e.data || {};
+  if (e.keep || !d.serie || typeof d.tome !== 'number') return null;
+  const g = findGroup(d.serie); if (!g) return null;
+  return (g.tomes.get(d.tome) || []).find(it => norm(it.version || 'Normale') === norm(d.version || 'Normale') && String(it.ean || '') !== String(d.ean || '')) || null;
+}
+function checkConflict(e) {
+  if (e.status !== 'ok' && e.status !== 'conflit') return false;
+  const c = conflictFor(e);
+  if (c) { const was = e.status; e.status = 'conflit'; e.sel = false; e.conflictId = c.id; return was !== 'conflit'; }
+  if (e.status === 'conflit') { e.status = 'ok'; e.sel = true; delete e.conflictId; }
+  return false;
 }
 function refreshDuplicates() {
   let ch = false;
-  for (const e of lot) if (e.status !== 'doublon' && inCollection(e.ean).length && !e.saved) { e.status = 'doublon'; e.sel = false; ch = true; }
+  for (const e of lot) {
+    if (e.status !== 'doublon' && inCollection(e.ean).length && !e.saved) { e.status = 'doublon'; e.sel = false; ch = true; continue; }
+    const before = e.status + (e.conflictId || '');
+    checkConflict(e);
+    if (before !== e.status + (e.conflictId || '')) ch = true;
+  }
   if (ch) { saveLot(); renderLot(); }
 }
 function lotLabel(e) {
@@ -528,14 +548,23 @@ function lotLabel(e) {
 function renderLot() {
   $('#lot').hidden = !lot.length;
   if (!lot.length) return;
-  const ready = lot.filter(e => e.sel && e.data?.serie && e.status !== 'recherche').length;
+  const ready = lot.filter(e => e.sel && e.data?.serie && e.status !== 'recherche' && e.status !== 'conflit').length;
   $('#lot-h').textContent = `Livres scannés (${lot.length})`;
   $('#lot-save').textContent = ready ? `Tout ajouter (${ready})` : 'Tout ajouter';
   $('#lot-save').disabled = !ready;
-  const TAG = { recherche: ['wait', 'Recherche'], ok: ['ok', 'Trouvé'], inconnu: ['no', 'À compléter'], doublon: ['dup', 'Déjà possédé'] };
+  const TAG = { recherche: ['wait', 'Recherche'], ok: ['ok', 'Trouvé'], inconnu: ['no', 'À compléter'], doublon: ['dup', 'Déjà possédé'], conflit: ['no', 'Litige'] };
   $('#lot-list').innerHTML = lot.map(e => {
     const d = e.data || {}, [cls, txt] = TAG[e.status] || TAG.inconnu;
     const sub = [d.version && d.version !== 'Normale' ? d.version : '', euro(d.prix), d.editeur, e.ean].filter(Boolean).join(' · ');
+    if (e.status === 'conflit') {
+      const old = items.find(i => i.id === e.conflictId) || {};
+      const oldTxt = [old.version || 'Normale', old.ean ? 'code ' + old.ean : 'sans code', euro(old.prix), old.ajout ? 'ajouté le ' + new Date(old.ajout).toLocaleDateString('fr-FR') : ''].filter(Boolean).join(' · ');
+      return `<div class="lrow conflict"><span class="warn" aria-hidden="true">!</span>
+        <div><div class="t"><span class="tag ${cls}">${txt}</span>${esc(lotLabel(e))}</div>
+        <div class="s"><b>Scanné :</b> ${esc(sub)}</div><div class="s"><b>Déjà dans ta collection :</b> ${esc(oldTxt)}</div>
+        <div class="s">${old.ean ? 'Les deux codes sont différents : ce n’est pas la même édition.' : 'Le tome de ta collection n’a pas de code.'}</div></div>
+        <div class="lbtn" style="flex-wrap:wrap"><button class="btn main" type="button" data-lrep="${e.lid}" title="Le tome de ta collection avait de mauvaises infos">${old.ean ? 'Remplacer l’ancienne fiche' : 'Compléter l’ancienne fiche'}</button><button class="btn ghost" type="button" data-lkeep="${e.lid}" title="Tu as vraiment 2 exemplaires ou 2 éditions">Garder les deux</button><button class="btn ghost" type="button" data-ledit="${e.lid}">Autre version…</button><button class="btn ghost" type="button" data-ldel="${e.lid}" aria-label="Ignorer ce scan">✕</button></div></div>`;
+    }
     return `<div class="lrow"><input type="checkbox" data-sel="${e.lid}" ${e.sel ? 'checked' : ''} aria-label="Ajouter ce livre">
       <div><div class="t"><span class="tag ${cls}">${txt}</span>${esc(lotLabel(e))}</div><div class="s">${esc(sub)}${d.src ? ' · source : ' + esc(d.src) : ''}</div></div>
       <div class="lbtn"><button class="btn ghost" type="button" data-ledit="${e.lid}">Modifier</button><button class="btn ghost" type="button" data-ldel="${e.lid}" aria-label="Retirer de la liste">✕</button></div></div>`;
@@ -547,7 +576,21 @@ $('#lot-list').addEventListener('click', e => {
   const ed = e.target.closest('[data-ledit]');
   if (ed) { const x = lot.find(l => l.lid === ed.dataset.ledit); if (x) openForm({ ...x.data }, { mode: 'lot', lid: x.lid }, x.status === 'doublon' ? 'Tu as déjà ce livre. Si tu en as un autre exemplaire (ou une autre version), modifie la fiche puis enregistre.' : (x.data?.src ? 'Infos trouvées via ' + x.data.src + ' : vérifie-les.' : 'Livre non trouvé dans les bases : complète la fiche.')); return; }
   const dl = e.target.closest('[data-ldel]');
-  if (dl) { lot = lot.filter(l => l.lid !== dl.dataset.ldel); saveLot(); renderLot(); }
+  if (dl) { lot = lot.filter(l => l.lid !== dl.dataset.ldel); saveLot(); renderLot(); return; }
+  const rp = e.target.closest('[data-lrep]');
+  if (rp) {
+    const x = lot.find(l => l.lid === rp.dataset.lrep), old = x && items.find(i => i.id === x.conflictId);
+    if (!x || !old) return;
+    const d = x.data || {};
+    // on garde ce qui t'est propre (notes, photo, date d'ajout) et on remplace l'identité du livre par celle du scan
+    const fixed = cleanItem({ ...old, ean: d.ean || x.ean, prix: d.prix ?? old.prix, titre: d.titre || old.titre, auteur: old.auteur || d.auteur, editeur: old.editeur || d.editeur, couv: /^data:/.test(old.couv || '') ? old.couv : '' });
+    setDoc(doc(itemsRef(), old.id), { ...fixed, ajout: old.ajout || Date.now(), par: old.par || me.email, maj: Date.now() }).catch(err => toast('Erreur d’enregistrement (' + err.code + ').'));
+    lot = lot.filter(l => l !== x); saveLot(); renderLot();
+    toast(`${lotLabel(x)} corrigé avec le code scanné (${d.ean || x.ean}).`);
+    return;
+  }
+  const kp = e.target.closest('[data-lkeep]');
+  if (kp) { const x = lot.find(l => l.lid === kp.dataset.lkeep); if (x) { x.keep = true; x.status = 'ok'; x.sel = true; delete x.conflictId; saveLot(); renderLot(); toast('Ce scan sera ajouté comme exemplaire supplémentaire avec « Tout ajouter ».'); } }
 });
 let clearArm = null;
 $('#lot-clear').addEventListener('click', () => {
