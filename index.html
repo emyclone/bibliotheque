@@ -279,7 +279,7 @@ dialog::backdrop{background:rgb(0 0 0/.55)}
       <label>Éditeur<input id="f-editeur" list="dl-editeur"></label>
       <label>Type<select id="f-type"></select></label>
       <label>Prix (€)<input id="f-prix" type="text" inputmode="decimal" placeholder="7,20"></label>
-      <label class="full">Code EAN<input id="f-ean" inputmode="numeric" placeholder="978…"></label>
+      <div class="full" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><label style="flex:1 1 200px">Code EAN<input id="f-ean" inputmode="numeric" placeholder="978…"></label><button type="button" class="btn ghost" id="f-ean-go">Remplir depuis ce code</button></div>
       <label class="full">Notes<textarea id="f-notes" rows="2" placeholder="Dédicace, état…"></textarea></label>
       <div class="full" style="display:grid;grid-template-columns:90px minmax(0,1fr);gap:12px;align-items:center">
         <div id="f-cv"></div>

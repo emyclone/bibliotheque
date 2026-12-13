@@ -146,6 +146,19 @@ function groups() {
 }
 function slug(k) { return (String(k).replace(/ /g, '-').slice(0, 140)) || 'x'; }
 const olCover = ean => ean && /^97[89]\d{10}$/.test(ean) ? `https://covers.openlibrary.org/b/isbn/${ean}-M.jpg?default=false` : '';
+function isbn10(ean) {
+  if (!/^978\d{10}$/.test(ean || '')) return '';
+  const core = ean.slice(3, 12); let sum = 0;
+  for (let i = 0; i < 9; i++) sum += (10 - i) * +core[i];
+  const c = (11 - (sum % 11)) % 11;
+  return core + (c === 10 ? 'X' : c);
+}
+// toutes les couvertures possibles pour CE code EAN précis (la plus fiable d'abord)
+function eanCovers(ean) {
+  if (!/^97[89]\d{10}$/.test(ean || '')) return [];
+  const i10 = isbn10(ean);
+  return [i10 ? `https://images-na.ssl-images-amazon.com/images/P/${i10}.01.LZZZZZZZ.jpg` : '', olCover(ean), `https://books.google.com/books/content?vid=ISBN${ean}&printsec=frontcover&img=1&zoom=1`];
+}
 // image de couverture avec solutions de repli successives
 function coverHtml(srcs, label, cls = 'cv') {
   const list = [...new Set(srcs.filter(x => x && (/^https:\/\//.test(x) || /^data:image\//.test(x))))];
@@ -161,8 +174,9 @@ document.addEventListener('error', e => {
 // Google renvoie parfois une petite image grise « pas de couverture » : on l'écarte
 document.addEventListener('load', e => { const i = e.target; if (i instanceof HTMLImageElement && i.parentElement?.dataset?.t && i.naturalWidth > 0 && i.naturalWidth < 20) i.dispatchEvent(new Event('error')); }, true);
 function itemCover(it, g) {
-  const c = (g?.cat?.tomes || []).find(x => x.t === it.tome);
-  return [it.couv, !isSpecial(it.version) ? c?.couv : '', olCover(it.ean)];
+  const c = (g?.cat?.tomes || []).find(x => x.t === it.tome && x.ean && x.ean === it.ean);
+  const photo = /^data:image\//.test(it.couv || '') ? it.couv : '';
+  return [photo, ...eanCovers(it.ean), photo ? '' : it.couv, c?.couv];
 }
 function ranges(a) { const r = []; for (const n of a) { const l = r[r.length - 1]; if (l && n === l[1] + 1) l[1] = n; else r.push([n, n]); } return r; }
 const rangeLabel = ([a, b]) => a === b ? 'T' + a : `T${a} à T${b}`;
@@ -269,7 +283,7 @@ function renderSerie() {
   $('#sv-stats').textContent = [g.cat?.tomes?.length ? `${owned} tome${owned > 1 ? 's' : ''} sur ${g.total}` : `${owned} tome${owned > 1 ? 's' : ''}`, g.special ? `${g.special} version${g.special > 1 ? 's' : ''} spéciale${g.special > 1 ? 's' : ''}` : '', g.value ? euro(g.value) : ''].filter(Boolean).join(' · ');
   let st;
   if (fetching.has(g.slug)) st = 'Recherche de la liste des tomes…';
-  else if (g.cat?.tomes?.length) st = `Liste des tomes : ${g.cat.tomes.length} trouvé${g.cat.tomes.length > 1 ? 's' : ''} (mise à jour le ${new Date(g.cat.maj).toLocaleDateString('fr-FR')}). Elle peut être incomplète : les tomes non trouvés sont affichés quand même s'ils sont avant le dernier tome connu.`;
+  else if (g.cat?.tomes?.length) st = `Liste des tomes : ${g.cat.tomes.length} trouvé${g.cat.tomes.length > 1 ? 's' : ''} (mise à jour le ${new Date(g.cat.maj).toLocaleDateString('fr-FR')}). Elle peut être incomplète ou se tromper d'édition : pour être sûr d'un tome, scanne son code-barres.`;
   else if (g.cat) st = 'Aucune liste de tomes trouvée pour cette série dans les bases. Seuls tes tomes sont affichés.';
   else st = navigator.onLine ? 'Liste des tomes pas encore cherchée.' : 'Hors ligne : la liste des tomes sera cherchée au retour du réseau.';
   $('#sv-status').textContent = st;
@@ -278,7 +292,7 @@ function renderSerie() {
   $('#sv-grid').innerHTML = list.map(t => {
     const own = g.tomes.get(t), c = catBy.get(t);
     const label = t === null ? '—' : 'T' + t;
-    const srcs = own ? own.flatMap(it => itemCover(it, g)) : [c?.couv, olCover(c?.ean)];
+    const srcs = own ? own.flatMap(it => itemCover(it, g)) : [...eanCovers(c?.ean), c?.couv];
     const info = [c?.titre && !own ? c.titre : '', !own && c?.prix ? euro(c.prix) : ''].filter(Boolean).join(' · ');
     const autres = c?.autres?.length ? `<small class="muted">Existe aussi : ${esc(c.autres.join(', '))}</small>` : '';
     const vs = own ? own.slice().sort((a, b) => (isSpecial(a.version) ? 1 : 0) - (isSpecial(b.version) ? 1 : 0)) : [];
@@ -304,17 +318,33 @@ async function fetchCatalogue(g) {
     let all = [...(b.status === 'fulfilled' ? b.value : []), ...(gg.status === 'fulfilled' ? gg.value : [])];
     if (b.status === 'rejected' && gg.status === 'rejected') throw new Error('réseau');
     all = all.filter(r => r.serie && Number.isInteger(r.tome) && r.tome > 0 && r.tome < 400 && (norm(r.serie) === g.key || similar(r.serie, g.serie)));
+    // 1. pas de romans, light novels, artbooks… dans une série de BD / manga
+    if (!/roman/i.test(g.type)) all = all.filter(r => !/\b(roman|novel|light novel|artbook|art book|guide officiel|fanbook|databook|anime comics|coloriage|calendrier)\b/i.test(norm(r._full || '')));
+    // 2. même éditeur
     const pub = norm(g.editeur).split(' ')[0];
     if (pub) { const same = all.filter(r => !r.editeur || norm(r.editeur).includes(pub)); if (same.length) all = same; }
+    // 3. même début de code EAN que tes livres (le code contient l'identifiant de l'éditeur)
+    const owned = g.items.map(i => i.ean).filter(e => /^97[89]\d{10}$/.test(e || ''));
+    const pref = owned.length ? mostCommon(owned.map(e => e.slice(0, 8))) : '';
+    if (pref) { const same = all.filter(r => !r.ean || r.ean.startsWith(pref)); if (same.length) all = same; }
+    // 4. prix cohérent avec la série (un roman ou un coffret coûte bien plus cher)
+    if (g.prix) all = all.filter(r => !(typeof r.prix === 'number' && (r.prix > g.prix * 1.6 || r.prix < g.prix * 0.6)) || isSpecial(r.version));
+    const ownedEan = new Map(g.items.filter(i => i.ean && !isSpecial(i.version)).map(i => [i.tome, i.ean]));
+    const score = r => (r.ean && ownedEan.get(r.tome) === r.ean ? 100 : 0) + (pref && r.ean?.startsWith(pref) ? 10 : 0) + (r.ean ? 3 : 0) + (r.couv ? 1 : 0) + (g.prix && typeof r.prix === 'number' ? 5 - Math.min(5, Math.abs(r.prix - g.prix)) : 0);
     const by = new Map();
     for (const r of all) {
-      const cur = by.get(r.tome) || { t: r.tome, autres: [] };
+      const cur = by.get(r.tome) || { t: r.tome, autres: [], cands: [] };
       if (isSpecial(r.version)) { if (!cur.autres.includes(r.version)) cur.autres.push(r.version); }
-      else {
-        for (const k of ['ean', 'titre', 'prix', 'couv']) if ((cur[k] === undefined || cur[k] === null || cur[k] === '') && r[k] !== null && r[k] !== undefined && r[k] !== '') cur[k] = r[k];
-        cur.src = cur.src ? (cur.src.includes(r.src) ? cur.src : cur.src + ' + ' + r.src) : r.src;
-      }
+      else cur.cands.push(r);
       by.set(r.tome, cur);
+    }
+    for (const cur of by.values()) {
+      const best = cur.cands.sort((a, b) => score(b) - score(a))[0];
+      if (!best) continue;
+      // on complète seulement avec des fiches du MÊME code EAN
+      const twins = cur.cands.filter(r => r !== best && (!best.ean || r.ean === best.ean));
+      for (const k of ['ean', 'titre', 'prix', 'couv']) { cur[k] = best[k]; if (cur[k] === null || cur[k] === undefined || cur[k] === '') cur[k] = twins.find(r => r[k] !== null && r[k] !== undefined && r[k] !== '')?.[k]; }
+      cur.src = [...new Set([best, ...twins].map(r => r.src))].join(' + ');
     }
     const tomes = [...by.values()].sort((a, b) => a.t - b.t).map(x => ({ t: x.t, ean: x.ean || '', titre: x.titre || '', prix: x.prix ?? null, couv: x.couv || '', autres: x.autres, src: x.src || '' }));
     await setDoc(doc(fs, 'collections', col.id, 'catalogue', g.slug), { serie: g.serie, tomes, maj: Date.now() });
@@ -330,7 +360,7 @@ async function addTomes(g, nums) {
     const b = writeBatch(fs);
     for (const t of todo.slice(i, i + 400)) {
       const c = catBy.get(t) || {};
-      b.set(doc(itemsRef()), { ...cleanItem({ serie: g.serie, tome: t, version: 'Normale', titre: c.titre, auteur: g.auteur, editeur: g.editeur, type: g.type, prix: c.prix ?? g.prix, ean: c.ean, couv: c.couv }), ajout: Date.now(), maj: Date.now(), par: me.email });
+      b.set(doc(itemsRef()), { ...cleanItem({ serie: g.serie, tome: t, version: 'Normale', titre: c.titre, auteur: g.auteur, editeur: g.editeur, type: g.type, prix: c.prix ?? g.prix, ean: c.ean, couv: '' }), ajout: Date.now(), maj: Date.now(), par: me.email });
     }
     b.commit().catch(err => toast('Erreur d’enregistrement (' + err.code + ').'));
   }
@@ -395,6 +425,7 @@ function parseBnfRecord(rec) {
   else if (f225 && sf(f225, 'v') && /\d/.test(sf(f225, 'v')) && !titre200) { out.serie = sf(f225, 'a'); out.tome = num((sf(f225, 'v').match(/\d+/) || [])[0]); }
   else Object.assign(out, parseTitle(titre200));
   out.version = guessVersion([titre200, sf(f200, 'e'), sf(df('010')[0], 'b')].join(' '));
+  out._full = [titre200, sf(f200, 'e'), partTitle, sf(f225, 'a')].join(' ');
   const authors = ['700', '701', '702'].flatMap(df).slice(0, 3).map(d => [sf(d, 'b'), sf(d, 'a')].filter(Boolean).join(' ')).filter(Boolean);
   out.auteur = authors.join(', ');
   out.editeur = sf(df('214')[0], 'c') || sf(df('210')[0], 'c');
@@ -420,7 +451,7 @@ function parseGoogle(v) {
   const price = s.listPrice?.currencyCode === 'EUR' ? s.listPrice.amount : (s.retailPrice?.currencyCode === 'EUR' ? s.retailPrice.amount : null);
   const img = i.imageLinks?.thumbnail || i.imageLinks?.smallThumbnail || '';
   const couv = img ? img.replace(/^http:/, 'https:').replace(/&edge=curl/, '') : '';
-  return { src: 'Google Books', serie: cleanVersion(p.serie), tome: p.tome, titre: p.titre, auteur: (i.authors || []).join(', '), editeur: i.publisher || '', prix: price ?? null, ean, version: guessVersion(full), couv, _cat: (i.categories || []).join(' ') };
+  return { _full: [full, (i.categories || []).join(' ')].join(' '), src: 'Google Books', serie: cleanVersion(p.serie), tome: p.tome, titre: p.titre, auteur: (i.authors || []).join(', '), editeur: i.publisher || '', prix: price ?? null, ean, version: guessVersion(full), couv, _cat: (i.categories || []).join(' ') };
 }
 async function google(q, max = 10, start = 0) {
   const d = await getJSON('https://www.googleapis.com/books/v1/volumes?country=FR&printType=books&langRestrict=fr&maxResults=' + max + '&startIndex=' + start + '&q=' + encodeURIComponent(q));
@@ -447,7 +478,7 @@ function harmonize(r) {
   const o = { ...r };
   if (g) { o.serie = g.serie; o.auteur = o.auteur || g.auteur; o.editeur = g.editeur || o.editeur; }
   o.type = guessType(o);
-  delete o._cat;
+  delete o._cat; delete o._full;
   return o;
 }
 async function lookupEAN(ean) {
@@ -460,7 +491,6 @@ async function lookupEAN(ean) {
   if (!merged.serie) { try { fill(await openlib(ean)); } catch {} }
   if (!merged.serie) return null;
   merged.ean = ean;
-  merged.couv = merged.couv || olCover(ean);
   merged.src = sources.join(' + ');
   return harmonize(merged);
 }
@@ -553,7 +583,7 @@ $('#lot-save').addEventListener('click', async () => {
 
 /* ================= fiche livre ================= */
 const F = ['serie', 'tome', 'version', 'titre', 'auteur', 'editeur', 'type', 'prix', 'ean', 'notes', 'couv'];
-function showFormCover() { $('#f-cv').innerHTML = coverHtml([$('#f-couv').value, olCover($('#f-ean').value.replace(/\D/g, ''))], 'Pas de couverture'); $('#f-cv-del').hidden = !$('#f-couv').value; }
+function showFormCover() { const c = $('#f-couv').value, e = $('#f-ean').value.replace(/\D/g, ''); $('#f-cv').innerHTML = coverHtml(/^data:/.test(c) ? [c, ...eanCovers(e)] : [...eanCovers(e), c], 'Aucune'); $('#f-cv-del').hidden = !$('#f-couv').value; }
 $('#f-cv-btn').addEventListener('click', () => $('#f-cv-file').click());
 $('#f-cv-file').addEventListener('change', async () => {
   const f = $('#f-cv-file').files[0]; $('#f-cv-file').value = ''; if (!f) return;
@@ -566,6 +596,22 @@ $('#f-cv-file').addEventListener('change', async () => {
   } catch { $('#f-note').textContent = 'Impossible de lire cette photo.'; }
 });
 $('#f-cv-del').addEventListener('click', () => { $('#f-couv').value = ''; showFormCover(); });
+$('#f-ean').addEventListener('change', showFormCover);
+$('#f-ean-go').addEventListener('click', async () => {
+  const ean = $('#f-ean').value.replace(/\D/g, '');
+  if (!/^\d{8,13}$/.test(ean)) { $('#f-note').textContent = 'Saisis d’abord un code EAN valide (13 chiffres, sous le code-barres).'; return; }
+  const b = $('#f-ean-go'); b.disabled = true; b.textContent = 'Recherche…';
+  try {
+    const r = await lookupEAN(ean);
+    if (!r) { $('#f-note').textContent = 'Aucune fiche trouvée pour ce code. Complète à la main.'; return; }
+    for (const k of ['serie', 'tome', 'titre', 'auteur', 'editeur', 'prix']) if (r[k] !== null && r[k] !== undefined && r[k] !== '') $('#f-' + k).value = k === 'prix' ? String(r.prix).replace('.', ',') : r[k];
+    if (r.version) $('#f-version').value = r.version;
+    if (!/^data:/.test($('#f-couv').value)) $('#f-couv').value = r.couv || '';
+    showFormCover();
+    $('#f-note').textContent = 'Fiche remplie à partir du code ' + ean + ' (' + r.src + ') : vérifie avant d’enregistrer.';
+  } catch { $('#f-note').textContent = 'Recherche impossible (réseau ?).'; }
+  finally { b.disabled = false; b.textContent = 'Remplir depuis ce code'; }
+});
 function openForm(o = {}, ctx = { mode: 'new' }, note = '') {
   form = { mode: ctx.mode, id: ctx.id || null, lid: ctx.lid || null };
   renderTypes();
