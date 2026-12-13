@@ -142,6 +142,10 @@ header h1{font-size:clamp(26px,5vw,40px)}
     <div class="panel-h"><h2 id="lot-h">Livres scannés</h2><div><button class="btn ghost" id="lot-clear" type="button">Vider</button><button class="btn main" id="lot-save" type="button">Tout ajouter</button></div></div>
     <div id="lot-list"></div>
   </section>
+  <section class="panel" id="dups" hidden>
+    <div class="panel-h"><h2>Séries peut-être en double</h2></div>
+    <div id="dups-list"></div>
+  </section>
   <section class="panel" id="results" hidden>
     <div class="panel-h"><h2 id="res-h">Résultats</h2><div><button class="btn ghost" id="res-manual" type="button">Créer à la main</button><button class="btn ghost" id="res-close" type="button">Fermer</button></div></div>
     <div id="res-list"></div>
@@ -237,6 +241,24 @@ dialog::backdrop{background:rgb(0 0 0/.55)}
 <datalist id="dl-series"></datalist>
 <datalist id="dl-editeur"></datalist>
 <datalist id="dl-version"><option>Normale</option><option>Collector</option><option>Édition limitée</option><option>Intégrale</option><option>Coffret</option><option>Perfect Edition</option><option>Deluxe</option></datalist>
+
+<!-- Modifier une série -->
+<dialog id="serie-dlg">
+  <form class="dlg" id="sr-form" method="dialog">
+    <h2>Modifier la série</h2>
+    <p class="note" id="sr-note"></p>
+    <div class="f">
+      <label class="full">Nom de la série<input id="sr-serie" list="dl-series" required></label>
+      <label>Auteur(s)<input id="sr-auteur"></label>
+      <label>Éditeur<input id="sr-editeur" list="dl-editeur"></label>
+      <label class="full">Type<select id="sr-type"></select></label>
+    </div>
+    <div class="acts">
+      <div><button type="button" class="btn danger" id="sr-del">Supprimer toute la série</button></div>
+      <div><button type="button" class="btn ghost" id="sr-cancel">Annuler</button><button type="submit" class="btn main">Appliquer</button></div>
+    </div>
+  </form>
+</dialog>
 
 <!-- Réglages -->
 <style>
