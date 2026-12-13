@@ -13,7 +13,7 @@ service cloud.firestore {
                     && request.resource.data.owner == resource.data.owner;
       allow delete: if connecte() && resource.data.owner == request.auth.uid;
 
-      match /items/{iid} {
+      match /{sousCollection}/{iid} {
         allow read, write: if connecte() && membre(cid);
       }
     }

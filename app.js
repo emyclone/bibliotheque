@@ -37,7 +37,9 @@ let me = null;            // utilisateur connecté
 let cols = [];            // collections accessibles
 let col = null;           // collection courante {id, ...}
 let items = [];           // livres de la collection courante
-let unsubItems = null, unsubCols = null;
+let unsubItems = null, unsubCols = null, unsubCats = null;
+let cats = new Map();      // listes de tomes par série (catalogue)
+const fetching = new Set();
 let filterType = 'Tous', search = '';
 const open = new Set();
 let lot = [];             // livres scannés en attente
@@ -83,7 +85,12 @@ function selectCollection(c) {
   if (!types().includes(filterType) && filterType !== 'Tous') filterType = 'Tous';
   renderTypes(); renderSettings();
   if (changed) {
-    unsubItems && unsubItems();
+    unsubItems && unsubItems(); unsubCats && unsubCats();
+    cats = new Map();
+    unsubCats = onSnapshot(collection(fs, 'collections', c.id, 'catalogue'), snap => {
+      cats = new Map(snap.docs.map(d => [d.id, d.data()]));
+      render();
+    }, () => {});
     items = []; lot = store.get('lot-' + c.id, []);
     lot.forEach(e => { if (e.status === 'recherche') lookupLot(e); });
     renderLot(); render();
@@ -124,7 +131,11 @@ function groups() {
     g.tomes = t;
     const ints = [...t.keys()].filter(k => Number.isInteger(k) && k > 0);
     const max = ints.length ? Math.max(...ints) : 0;
-    g.missing = []; for (let i = 1; i <= max; i++) if (!t.has(i)) g.missing.push(i);
+    g.slug = slug(g.key);
+    g.cat = cats.get(g.slug) || null;
+    const catMax = Math.max(0, ...((g.cat?.tomes || []).map(x => x.t).filter(Number.isInteger)));
+    g.total = Math.max(max, catMax);
+    g.missing = []; for (let i = 1; i <= g.total; i++) if (!t.has(i)) g.missing.push(i);
     g.special = g.items.filter(i => isSpecial(i.version)).length;
     g.value = g.items.reduce((s, i) => s + (typeof i.prix === 'number' ? i.prix : 0), 0);
     g.next = max + 1;
@@ -132,6 +143,26 @@ function groups() {
     out.push(g);
   }
   return out.sort((a, b) => a.serie.localeCompare(b.serie, 'fr', { sensitivity: 'base' }));
+}
+function slug(k) { return (String(k).replace(/ /g, '-').slice(0, 140)) || 'x'; }
+const olCover = ean => ean && /^97[89]\d{10}$/.test(ean) ? `https://covers.openlibrary.org/b/isbn/${ean}-M.jpg?default=false` : '';
+// image de couverture avec solutions de repli successives
+function coverHtml(srcs, label, cls = 'cv') {
+  const list = [...new Set(srcs.filter(x => x && (/^https:\/\//.test(x) || /^data:image\//.test(x))))];
+  if (!list.length) return `<div class="${cls} none" data-t="${esc(label)}"></div>`;
+  return `<div class="${cls}" data-t="${esc(label)}"><img src="${esc(list[0])}" data-fb="${esc(list.slice(1).join('|'))}" alt="" loading="lazy" referrerpolicy="no-referrer"></div>`;
+}
+document.addEventListener('error', e => {
+  const i = e.target; if (!(i instanceof HTMLImageElement) || !i.parentElement?.dataset?.t) return;
+  const fb = (i.dataset.fb || '').split('|').filter(Boolean);
+  if (fb.length) { i.dataset.fb = fb.slice(1).join('|'); i.src = fb[0]; }
+  else { i.parentElement.classList.add('none'); i.remove(); }
+}, true);
+// Google renvoie parfois une petite image grise « pas de couverture » : on l'écarte
+document.addEventListener('load', e => { const i = e.target; if (i instanceof HTMLImageElement && i.parentElement?.dataset?.t && i.naturalWidth > 0 && i.naturalWidth < 20) i.dispatchEvent(new Event('error')); }, true);
+function itemCover(it, g) {
+  const c = (g?.cat?.tomes || []).find(x => x.t === it.tome);
+  return [it.couv, !isSpecial(it.version) ? c?.couv : '', olCover(it.ean)];
 }
 function ranges(a) { const r = []; for (const n of a) { const l = r[r.length - 1]; if (l && n === l[1] + 1) l[1] = n; else r.push([n, n]); } return r; }
 const rangeLabel = ([a, b]) => a === b ? 'T' + a : `T${a} à T${b}`;
@@ -191,36 +222,141 @@ function render() {
   const q = norm(search);
   const shown = gs.filter(g => (filterType === 'Tous' || g.type === filterType) &&
     (!q || g.items.some(i => norm([i.serie, i.auteur, i.editeur, i.titre, i.version].join(' ')).includes(q))));
+  renderSerie();
   if (!items.length) { $('#list').innerHTML = `<div class="empty"><h2>Ta collection est vide</h2><p>Scanne tes livres à la suite (scannette ou bouton « Scanner »), puis clique sur « Tout ajouter ».</p></div>`; return; }
   const dups = duplicatePairs();
-  $('#dups').hidden = !dups.length;
+  $('#dups').hidden = !dups.length || !!currentSlug();
   $('#dups-list').innerHTML = dups.map(d => `<div class="lrow" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">« ${esc(d.small.serie)} » ressemble à « ${esc(d.big.serie)} »</div><div class="s">${d.small.items.length} livre${d.small.items.length > 1 ? 's' : ''} à déplacer dans « ${esc(d.big.serie)} » (${d.big.items.length} livre${d.big.items.length > 1 ? 's' : ''})</div></div>
     <div class="lbtn"><button class="btn main" type="button" data-merge="${esc(d.small.key)}" data-into="${esc(d.big.key)}">Fusionner</button><button class="btn ghost" type="button" data-ign="${esc(d.key)}">Ce sont 2 séries</button></div></div>`).join('');
   if (!shown.length) { $('#list').innerHTML = `<div class="empty"><p>Aucune série ne correspond. Appuie sur Entrée pour chercher « ${esc(search)} » dans les bases de livres.</p></div>`; return; }
 
   $('#list').innerHTML = shown.map(g => {
-    const isOpen = open.has(g.key) || (q && shown.length <= 2);
-    const nb = g.tomes.size;
-    const meta = [`${nb} tome${nb > 1 ? 's' : ''}`, g.items.length > nb ? `${g.items.length} exemplaires` : '', g.special ? `${g.special} version${g.special > 1 ? 's' : ''} spéciale${g.special > 1 ? 's' : ''}` : '', g.value ? euro(g.value) : ''].filter(Boolean).join(' · ');
-    let body = '';
-    if (isOpen) {
-      const gaps = ranges(g.missing).map(r => ({ gap: r, k: r[0] }));
-      const keys = [...[...g.tomes.keys()].map(k => ({ k })), ...gaps].sort((a, b) => (a.k ?? -1) - (b.k ?? -1));
-      const rows = keys.map(({ k, gap }) => {
-        if (gap) return `<div class="tome gap"><b>${gap[0] === gap[1] ? 'T' + gap[0] : 'T' + gap[0] + '–' + gap[1]}</b><div class="vers">${gap[0] === gap[1] ? 'Manquant' : (gap[1] - gap[0] + 1) + ' tomes manquants'} <button type="button" class="v plus" data-add="${esc(g.key)}" data-tome="${gap[0]}">+ Ajouter le T${gap[0]}</button></div></div>`;
-        const vs = g.tomes.get(k).slice().sort((a, b) => (isSpecial(a.version) ? 1 : 0) - (isSpecial(b.version) ? 1 : 0));
-        return `<div class="tome"><b>${k === null ? '—' : 'T' + esc(k)}</b><div class="vers">${vs.map(verBtn).join('')}<button type="button" class="v plus" data-add="${esc(g.key)}" data-tome="${k ?? ''}" aria-label="Ajouter une autre version de ce tome">+ Version</button></div></div>`;
-      }).join('');
-      body = `<div class="tomes">${rows}<div class="tools"><button type="button" class="btn" data-add="${esc(g.key)}" data-tome="${g.next}">+ Tome ${g.next}</button><button type="button" class="btn ghost" data-serie="${esc(g.key)}">Modifier la série</button></div></div>`;
-    }
-    return `<article class="serie${isOpen ? ' open' : ''}"><button type="button" class="head" data-k="${esc(g.key)}" aria-expanded="${isOpen}">
-      <span class="type ${esc(g.type)}">${esc(g.type)}</span><h3>${esc(g.serie)}</h3>
+    const nb = [...g.tomes.keys()].filter(k => k !== null).length + (g.tomes.has(null) ? 1 : 0);
+    const count = g.cat?.tomes?.length && g.total ? `${nb} / ${g.total} tomes` : `${nb} tome${nb > 1 ? 's' : ''}`;
+    const meta = [count, g.special ? `${g.special} version${g.special > 1 ? 's' : ''} spéciale${g.special > 1 ? 's' : ''}` : '', g.value ? euro(g.value) : ''].filter(Boolean).join(' · ');
+    const first = [...g.items].sort((a, b) => (a.tome ?? 1e9) - (b.tome ?? 1e9) || (isSpecial(a.version) ? 1 : 0) - (isSpecial(b.version) ? 1 : 0))[0];
+    return `<article class="serie"><a class="head" href="#serie-${esc(g.slug)}">
+      ${coverHtml(itemCover(first, g), g.serie.slice(0, 2), 'cv mini')}
+      <div><span class="type ${esc(g.type)}">${esc(g.type)}</span><h3>${esc(g.serie)}</h3>
       <p class="who">${esc([g.auteur, g.editeur].filter(Boolean).join(' · ') || 'Auteur et éditeur à compléter')}</p>
       <p class="meta">${esc(meta)}</p>
-      ${g.missing.length ? `<p class="miss">Manque : ${(r => r.slice(0, 6).map(rangeLabel).join(', ') + (r.length > 6 ? '…' : ''))(ranges(g.missing))}</p>` : ''}
-    </button>${body}</article>`;
+      ${g.missing.length ? `<p class="miss">Manque : ${(r => r.slice(0, 4).map(rangeLabel).join(', ') + (r.length > 4 ? '…' : ''))(ranges(g.missing))}</p>` : ''}</div>
+    </a></article>`;
   }).join('');
 }
+
+/* ================= page d'une série ================= */
+function currentSlug() { const h = decodeURIComponent(location.hash.slice(1)); return h.startsWith('serie-') ? h.slice(6) : null; }
+function renderSerie() {
+  const sl = currentSlug();
+  const g = sl ? groups().find(x => x.slug === sl) : null;
+  const onPage = !!g;
+  $('#sv').hidden = !onPage;
+  $('main').hidden = onPage;
+  $('#dups').hidden = onPage || !duplicatePairs().length;
+  $('#types').hidden = onPage;
+  if (sl && !g && items.length) { history.replaceState(null, '', location.pathname); }
+  if (!g) return;
+  const catBy = new Map((g.cat?.tomes || []).map(x => [x.t, x]));
+  const nums = new Set([...g.tomes.keys()].filter(k => k !== null));
+  for (const t of catBy.keys()) nums.add(t);
+  for (let i = 1; i <= g.total; i++) nums.add(i);
+  const list = [...nums].sort((a, b) => a - b);
+  if (g.tomes.has(null)) list.push(null);
+  const owned = [...g.tomes.keys()].length;
+  $('#sv-title').textContent = g.serie;
+  $('#sv-who').textContent = [g.type, g.auteur, g.editeur].filter(Boolean).join(' · ');
+  $('#sv-stats').textContent = [g.cat?.tomes?.length ? `${owned} tome${owned > 1 ? 's' : ''} sur ${g.total}` : `${owned} tome${owned > 1 ? 's' : ''}`, g.special ? `${g.special} version${g.special > 1 ? 's' : ''} spéciale${g.special > 1 ? 's' : ''}` : '', g.value ? euro(g.value) : ''].filter(Boolean).join(' · ');
+  let st;
+  if (fetching.has(g.slug)) st = 'Recherche de la liste des tomes…';
+  else if (g.cat?.tomes?.length) st = `Liste des tomes : ${g.cat.tomes.length} trouvé${g.cat.tomes.length > 1 ? 's' : ''} (mise à jour le ${new Date(g.cat.maj).toLocaleDateString('fr-FR')}). Elle peut être incomplète : les tomes non trouvés sont affichés quand même s'ils sont avant le dernier tome connu.`;
+  else if (g.cat) st = 'Aucune liste de tomes trouvée pour cette série dans les bases. Seuls tes tomes sont affichés.';
+  else st = navigator.onLine ? 'Liste des tomes pas encore cherchée.' : 'Hors ligne : la liste des tomes sera cherchée au retour du réseau.';
+  $('#sv-status').textContent = st;
+  $('#sv-refresh').disabled = fetching.has(g.slug);
+  $('#sv-from').value ||= g.missing[0] || ''; $('#sv-to').value ||= g.total || '';
+  $('#sv-grid').innerHTML = list.map(t => {
+    const own = g.tomes.get(t), c = catBy.get(t);
+    const label = t === null ? '—' : 'T' + t;
+    const srcs = own ? own.flatMap(it => itemCover(it, g)) : [c?.couv, olCover(c?.ean)];
+    const info = [c?.titre && !own ? c.titre : '', !own && c?.prix ? euro(c.prix) : ''].filter(Boolean).join(' · ');
+    const autres = c?.autres?.length ? `<small class="muted">Existe aussi : ${esc(c.autres.join(', '))}</small>` : '';
+    const vs = own ? own.slice().sort((a, b) => (isSpecial(a.version) ? 1 : 0) - (isSpecial(b.version) ? 1 : 0)) : [];
+    return `<div class="tc${own ? ' own' : ''}">
+      ${coverHtml(srcs, label)}
+      <div class="tc-b"><div class="tc-n"><b>${esc(label)}</b>${own ? '<span class="ok-badge">✓ Possédé</span>' : ''}</div>
+      ${info ? `<small class="muted">${esc(info)}</small>` : ''}${autres}
+      ${own ? `<div class="vers">${vs.map(verBtn).join('')}<button type="button" class="v plus" data-add="${esc(g.key)}" data-tome="${t ?? ''}" aria-label="Ajouter une autre version de ce tome">+ Version</button></div>`
+            : (t === null ? '' : `<button type="button" class="have" data-have="${t}">Je l'ai</button>`)}
+      </div></div>`;
+  }).join('');
+  if (!g.cat && navigator.onLine && !fetching.has(g.slug)) fetchCatalogue(g);
+}
+window.addEventListener('hashchange', () => { $('#sv-from').value = ''; $('#sv-to').value = ''; render(); window.scrollTo(0, 0); });
+
+/* ================= liste de tous les tomes d'une série ================= */
+async function fetchCatalogue(g) {
+  if (fetching.has(g.slug)) return;
+  fetching.add(g.slug); renderSerie();
+  try {
+    const name = g.serie.replace(/["\\]/g, ' ').trim();
+    const [b, gg] = await Promise.allSettled([bnfPaged('bib.title all "' + name + '"'), googlePaged('intitle:"' + name + '"')]);
+    let all = [...(b.status === 'fulfilled' ? b.value : []), ...(gg.status === 'fulfilled' ? gg.value : [])];
+    if (b.status === 'rejected' && gg.status === 'rejected') throw new Error('réseau');
+    all = all.filter(r => r.serie && Number.isInteger(r.tome) && r.tome > 0 && r.tome < 400 && (norm(r.serie) === g.key || similar(r.serie, g.serie)));
+    const pub = norm(g.editeur).split(' ')[0];
+    if (pub) { const same = all.filter(r => !r.editeur || norm(r.editeur).includes(pub)); if (same.length) all = same; }
+    const by = new Map();
+    for (const r of all) {
+      const cur = by.get(r.tome) || { t: r.tome, autres: [] };
+      if (isSpecial(r.version)) { if (!cur.autres.includes(r.version)) cur.autres.push(r.version); }
+      else {
+        for (const k of ['ean', 'titre', 'prix', 'couv']) if ((cur[k] === undefined || cur[k] === null || cur[k] === '') && r[k] !== null && r[k] !== undefined && r[k] !== '') cur[k] = r[k];
+        cur.src = cur.src ? (cur.src.includes(r.src) ? cur.src : cur.src + ' + ' + r.src) : r.src;
+      }
+      by.set(r.tome, cur);
+    }
+    const tomes = [...by.values()].sort((a, b) => a.t - b.t).map(x => ({ t: x.t, ean: x.ean || '', titre: x.titre || '', prix: x.prix ?? null, couv: x.couv || '', autres: x.autres, src: x.src || '' }));
+    await setDoc(doc(fs, 'collections', col.id, 'catalogue', g.slug), { serie: g.serie, tomes, maj: Date.now() });
+  } catch (e) {
+    toast(e.code === 'permission-denied' ? 'Impossible d’enregistrer la liste des tomes : mets à jour les règles Firestore (voir le guide).' : 'Liste des tomes introuvable pour le moment (réseau ?).');
+  } finally { fetching.delete(g.slug); render(); }
+}
+async function addTomes(g, nums) {
+  const catBy = new Map((g.cat?.tomes || []).map(x => [x.t, x]));
+  const todo = nums.filter(t => !g.tomes.has(t));
+  if (!todo.length) { toast('Tu as déjà tous ces tomes.'); return; }
+  for (let i = 0; i < todo.length; i += 400) {
+    const b = writeBatch(fs);
+    for (const t of todo.slice(i, i + 400)) {
+      const c = catBy.get(t) || {};
+      b.set(doc(itemsRef()), { ...cleanItem({ serie: g.serie, tome: t, version: 'Normale', titre: c.titre, auteur: g.auteur, editeur: g.editeur, type: g.type, prix: c.prix ?? g.prix, ean: c.ean, couv: c.couv }), ajout: Date.now(), maj: Date.now(), par: me.email });
+    }
+    b.commit().catch(err => toast('Erreur d’enregistrement (' + err.code + ').'));
+  }
+  toast(todo.length === 1 ? `T${todo[0]} ajouté à ta collection.` : `${todo.length} tomes ajoutés (${rangeLabelList(todo)}).`);
+}
+const rangeLabelList = a => ranges(a).map(rangeLabel).join(', ');
+const curGroup = () => { const sl = currentSlug(); return sl ? groups().find(x => x.slug === sl) : null; };
+$('#sv-back').addEventListener('click', () => { history.pushState(null, '', location.pathname); render(); });
+$('#sv-refresh').addEventListener('click', () => { const g = curGroup(); if (g) fetchCatalogue(g); });
+$('#sv-edit').addEventListener('click', () => { const g = curGroup(); if (g) openSerie(g.key); });
+$('#sv-range').addEventListener('click', () => {
+  const g = curGroup(); if (!g) return;
+  const a = parseInt($('#sv-from').value, 10), b = parseInt($('#sv-to').value, 10);
+  if (!(a > 0) || !(b >= a) || b - a > 300) { toast('Indique un intervalle valide, par exemple du T1 au T12.'); return; }
+  addTomes(g, Array.from({ length: b - a + 1 }, (_, i) => a + i));
+  $('#sv-from').value = ''; $('#sv-to').value = '';
+});
+$('#sv-grid').addEventListener('click', e => {
+  const g = curGroup(); if (!g) return;
+  const h = e.target.closest('[data-have]');
+  if (h) { h.disabled = true; addTomes(g, [Number(h.dataset.have)]); return; }
+  const v = e.target.closest('[data-id]');
+  if (v) { const it = items.find(i => i.id === v.dataset.id); if (it) openForm(it, { mode: 'edit', id: it.id }); return; }
+  const a = e.target.closest('[data-add]');
+  if (a) { const t = a.dataset.tome; const c = (g.cat?.tomes || []).find(x => x.t === Number(t)); openForm({ serie: g.serie, auteur: g.auteur, editeur: g.editeur, type: g.type, tome: t === '' ? null : Number(t), version: 'Normale', prix: g.prix ?? '' }, { mode: 'new' }, 'Nouvelle version de ce tome : indique laquelle (Collector, Édition limitée…).' + (c?.autres?.length ? ' Connues : ' + c.autres.join(', ') + '.' : '')); }
+});
 
 /* ================= recherche dans les bases de livres ================= */
 const MANGA_PUB = /ki-?oon|kana|pika|kurokawa|tonkam|kaz[eé]|crunchyroll|akata|doki|mangetsu|meian|nobi|komikku|vega|delcourt.?tonkam|panini manga|soleil manga|glénat manga|glenat manga|ototo|black box|naban|h2t|taifu|kotoji|noeve|michel lafon manga|casterman.?sakka|sakka|isan manga|ankama manga|hachette manga|mana books/i;
@@ -269,8 +405,8 @@ function parseBnfRecord(rec) {
   out.serie = cleanVersion((out.serie || '').replace(/\s*\[[^\]]*\]\s*/g, ' ').trim());
   return out;
 }
-async function bnf(cql, max = 5) {
-  const url = 'https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&recordSchema=unimarcXchange&maximumRecords=' + max + '&query=' + encodeURIComponent(cql);
+async function bnf(cql, max = 5, start = 1) {
+  const url = 'https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&recordSchema=unimarcXchange&maximumRecords=' + max + '&startRecord=' + start + '&query=' + encodeURIComponent(cql);
   const xml = new DOMParser().parseFromString(await getText(url), 'application/xml');
   return [...xml.getElementsByTagNameNS('*', 'record')].filter(r => r.getElementsByTagNameNS('*', 'datafield').length && !r.getElementsByTagNameNS('*', 'record').length).map(parseBnfRecord);
 }
@@ -282,12 +418,16 @@ function parseGoogle(v) {
   if (p.tome === null && i.subtitle) { const p2 = parseTitle((i.title || '') + ' ' + i.subtitle); if (p2.tome !== null) Object.assign(p, p2); }
   const ean = (i.industryIdentifiers || []).find(x => x.type === 'ISBN_13')?.identifier || '';
   const price = s.listPrice?.currencyCode === 'EUR' ? s.listPrice.amount : (s.retailPrice?.currencyCode === 'EUR' ? s.retailPrice.amount : null);
-  return { src: 'Google Books', serie: cleanVersion(p.serie), tome: p.tome, titre: p.titre, auteur: (i.authors || []).join(', '), editeur: i.publisher || '', prix: price ?? null, ean, version: guessVersion(full), _cat: (i.categories || []).join(' ') };
+  const img = i.imageLinks?.thumbnail || i.imageLinks?.smallThumbnail || '';
+  const couv = img ? img.replace(/^http:/, 'https:').replace(/&edge=curl/, '') : '';
+  return { src: 'Google Books', serie: cleanVersion(p.serie), tome: p.tome, titre: p.titre, auteur: (i.authors || []).join(', '), editeur: i.publisher || '', prix: price ?? null, ean, version: guessVersion(full), couv, _cat: (i.categories || []).join(' ') };
 }
-async function google(q, max = 10) {
-  const d = await getJSON('https://www.googleapis.com/books/v1/volumes?country=FR&printType=books&maxResults=' + max + '&q=' + encodeURIComponent(q));
+async function google(q, max = 10, start = 0) {
+  const d = await getJSON('https://www.googleapis.com/books/v1/volumes?country=FR&printType=books&langRestrict=fr&maxResults=' + max + '&startIndex=' + start + '&q=' + encodeURIComponent(q));
   return (d.items || []).map(parseGoogle);
 }
+async function googlePaged(q, pages = 3) { const out = []; for (let p = 0; p < pages; p++) { const r = await google(q, 40, p * 40); out.push(...r); if (r.length < 40) break; } return out; }
+async function bnfPaged(cql, pages = 2) { const out = []; for (let p = 0; p < pages; p++) { const r = await bnf(cql, 50, 1 + p * 50); out.push(...r); if (r.length < 50) break; } return out; }
 // Open Library
 async function openlib(ean) {
   const d = await getJSON('https://openlibrary.org/api/books?format=json&jscmd=data&bibkeys=ISBN:' + ean);
@@ -320,6 +460,7 @@ async function lookupEAN(ean) {
   if (!merged.serie) { try { fill(await openlib(ean)); } catch {} }
   if (!merged.serie) return null;
   merged.ean = ean;
+  merged.couv = merged.couv || olCover(ean);
   merged.src = sources.join(' + ');
   return harmonize(merged);
 }
@@ -389,7 +530,8 @@ function cleanItem(d) {
   return {
     serie: String(d.serie || '').trim(), tome: typeof d.tome === 'number' ? d.tome : num(d.tome), version: String(d.version || '').trim() || 'Normale',
     titre: String(d.titre || '').trim(), auteur: String(d.auteur || '').trim(), editeur: String(d.editeur || '').trim(), type: String(d.type || types()[0]).trim(),
-    prix: typeof d.prix === 'number' ? d.prix : num(d.prix), ean: String(d.ean || '').replace(/\D/g, ''), notes: String(d.notes || '').trim()
+    prix: typeof d.prix === 'number' ? d.prix : num(d.prix), ean: String(d.ean || '').replace(/\D/g, ''), notes: String(d.notes || '').trim(),
+    couv: (c => (/^https:\/\//.test(c) && c.length < 2000) || (/^data:image\//.test(c) && c.length < 300000) ? c : '')(String(d.couv || ''))
   };
 }
 $('#lot-save').addEventListener('click', async () => {
@@ -410,13 +552,27 @@ $('#lot-save').addEventListener('click', async () => {
 });
 
 /* ================= fiche livre ================= */
-const F = ['serie', 'tome', 'version', 'titre', 'auteur', 'editeur', 'type', 'prix', 'ean', 'notes'];
+const F = ['serie', 'tome', 'version', 'titre', 'auteur', 'editeur', 'type', 'prix', 'ean', 'notes', 'couv'];
+function showFormCover() { $('#f-cv').innerHTML = coverHtml([$('#f-couv').value, olCover($('#f-ean').value.replace(/\D/g, ''))], 'Pas de couverture'); $('#f-cv-del').hidden = !$('#f-couv').value; }
+$('#f-cv-btn').addEventListener('click', () => $('#f-cv-file').click());
+$('#f-cv-file').addEventListener('change', async () => {
+  const f = $('#f-cv-file').files[0]; $('#f-cv-file').value = ''; if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f);
+    const sc = Math.min(1, 320 / bmp.width), c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * sc); c.height = Math.round(bmp.height * sc);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    $('#f-couv').value = c.toDataURL('image/jpeg', 0.75); showFormCover();
+  } catch { $('#f-note').textContent = 'Impossible de lire cette photo.'; }
+});
+$('#f-cv-del').addEventListener('click', () => { $('#f-couv').value = ''; showFormCover(); });
 function openForm(o = {}, ctx = { mode: 'new' }, note = '') {
   form = { mode: ctx.mode, id: ctx.id || null, lid: ctx.lid || null };
   renderTypes();
   for (const k of F) $('#f-' + k).value = (k === 'prix' && typeof o.prix === 'number') ? String(o.prix).replace('.', ',') : (o[k] ?? '');
   if (!o.type) $('#f-type').value = store.get('last-type', types()[0]);
   if (o.type && ![...$('#f-type').options].some(op => op.value === o.type)) { $('#f-type').insertAdjacentHTML('beforeend', `<option>${esc(o.type)}</option>`); $('#f-type').value = o.type; }
+  showFormCover();
   $('#f-h').textContent = { new: 'Nouveau livre', edit: 'Modifier ce livre', lot: 'Livre scanné' }[form.mode];
   $('#f-save').textContent = form.mode === 'lot' ? 'Ajouter à la collection' : 'Enregistrer';
   $('#f-note').textContent = note;
@@ -534,6 +690,7 @@ $('#sr-form').addEventListener('submit', async e => {
   const target = findGroup(serie, false);
   const n = await renameSeries(serieKey, { serie: target && target.key !== serieKey ? target.serie : serie, auteur: $('#sr-auteur').value.trim(), editeur: $('#sr-editeur').value.trim(), type: $('#sr-type').value });
   open.add(norm(serie)); $('#serie-dlg').close();
+  if (currentSlug()) history.replaceState(null, '', '#serie-' + slug(norm(target && target.key !== serieKey ? target.serie : serie)));
   toast(target && target.key !== serieKey ? `Séries fusionnées dans « ${target.serie} » (${n} livre${n > 1 ? 's' : ''} déplacé${n > 1 ? 's' : ''}).` : `Série modifiée (${n} livre${n > 1 ? 's' : ''}).`);
 });
 let srArm = null;
@@ -542,16 +699,6 @@ $('#sr-del').addEventListener('click', () => {
   if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = `Confirmer : supprimer ${g.items.length} livre${g.items.length > 1 ? 's' : ''}`; clearTimeout(srArm); srArm = setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Supprimer toute la série'; }, 5000); return; }
   for (let i = 0; i < g.items.length; i += 400) { const bt = writeBatch(fs); for (const it of g.items.slice(i, i + 400)) bt.delete(doc(itemsRef(), it.id)); bt.commit().catch(err => toast('Suppression impossible (' + err.code + ').')); }
   $('#serie-dlg').close(); toast(`Série « ${g.serie} » supprimée.`);
-});
-$('#list').addEventListener('click', e => {
-  const sr = e.target.closest('[data-serie]');
-  if (sr) { openSerie(sr.dataset.serie); return; }
-  const v = e.target.closest('[data-id]');
-  if (v) { const it = items.find(i => i.id === v.dataset.id); if (it) openForm(it, { mode: 'edit', id: it.id }); return; }
-  const a = e.target.closest('[data-add]');
-  if (a) { const g = groups().find(x => x.key === a.dataset.add); const t = a.dataset.tome; openForm({ serie: g?.serie, auteur: g?.auteur, editeur: g?.editeur, type: g?.type, tome: t === '' ? null : Number(t), version: 'Normale', prix: g?.prix ?? '' }, { mode: 'new' }, g?.prix ? 'Prix repris des autres tomes de la série : vérifie-le.' : ''); return; }
-  const h = e.target.closest('[data-k]');
-  if (h) { const k = h.dataset.k; open.has(k) ? open.delete(k) : open.add(k); render(); }
 });
 
 /* ================= caméra ================= */
