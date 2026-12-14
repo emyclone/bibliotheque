@@ -51,7 +51,9 @@ header h1{font-size:clamp(26px,5vw,40px)}
 .stats div{display:flex;flex-direction:column}
 .stats b{font:22px "Dela Gothic One";line-height:1.1}
 .stats span{font-size:13px;color:#bdb7ad}
-.stat-btn{display:flex;flex-direction:column;background:transparent;border:2px solid #555;border-radius:8px;color:inherit;padding:2px 10px;text-align:start}
+.stat-btn{display:flex;flex-direction:column;background:transparent;border:0;border-radius:6px;color:inherit;padding:0;text-align:start;font:inherit;cursor:pointer}
+.stat-btn span{text-decoration:underline dotted;text-underline-offset:3px}
+.stat-btn:hover b{color:#ffd166}
 .stat-btn b{font:22px "Dela Gothic One";line-height:1.1}.stat-btn span{font-size:13px;color:#bdb7ad}
 .gear{background:transparent;border:2px solid #555;color:#f4f1ea;border-radius:8px;width:46px;height:46px;display:grid;place-items:center}
 .gear svg{width:22px;height:22px}
@@ -171,7 +173,9 @@ header h1{font-size:clamp(26px,5vw,40px)}
 
 <style>
 main{padding:20px 0 60px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:14px;align-items:start}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:14px;align-items:stretch}
+.serie{display:flex}.serie .head{flex:1}
+.grid.nocv .head{grid-template-columns:minmax(0,1fr)}.grid.nocv .cv{display:none}
 .serie{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .serie.open{grid-column:1/-1}
 .head{box-sizing:border-box;display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;width:100%;padding:14px 16px;cursor:pointer;color:inherit;text-decoration:none}
@@ -217,12 +221,16 @@ main{padding:20px 0 60px}
 #sv-status{font-size:14px;color:var(--mute);margin:12px 0 0}
 .sv-range{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 0;font-weight:700}
 .sv-range input{width:84px;font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);min-height:44px}
-#sv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px;margin-top:18px}
-.tc{display:flex;flex-direction:column;gap:8px}
+#sv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:20px 16px;margin-top:18px;align-items:stretch}
+.tc{display:flex;flex-direction:column;gap:6px;min-width:0}
+.tc-i{min-height:18px;display:flex;flex-direction:column;gap:2px}
+.tc-a{margin-top:auto;display:grid;gap:6px;padding-top:4px}
+.tc-a>button{width:100%}
+#sv-grid.nocv .cv{display:none}
 .tc .cv{border:1px solid var(--line)}
 .tc:not(.own) .cv{opacity:.45;filter:grayscale(1)}
-.tc-b{display:flex;flex-direction:column;gap:4px}
-.tc-n{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.tc .vers{gap:6px}
+.tc-n{display:flex;gap:8px;align-items:center;justify-content:space-between;min-height:26px}
 .tc-n b{font:20px "Dela Gothic One",sans-serif}
 .ok-badge{font-size:12px;font-weight:700;color:#fff;background:var(--ok);border-radius:4px;padding:1px 7px}
 .tc small{font-size:13px;line-height:1.35}
@@ -358,44 +366,91 @@ dialog::backdrop{background:rgb(0 0 0/.55)}
 .pill button:hover{background:var(--hl)}
 #imp-txt{width:100%;min-height:110px;font-size:13px;padding:10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);margin-top:8px}
 </style>
+<style>
+#settings{width:min(680px,calc(100vw - 20px))}
+#settings .dlg{padding:0}
+.st-top{position:sticky;top:0;z-index:2;background:var(--card);padding:16px 20px 0;border-bottom:1px solid var(--line)}
+.st-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.st-head h2{margin:0}
+.x{width:44px;height:44px;border-radius:8px;border:1.5px solid var(--line);background:transparent;font-size:22px;line-height:1}
+#me{margin:2px 0 0;font-size:14px}
+.tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;margin:10px -20px 0;padding:0 14px}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;border:0;background:transparent;padding:10px 12px;min-height:46px;font-weight:700;color:var(--mute);border-bottom:3px solid transparent;white-space:nowrap}
+.tab[aria-selected=true]{color:var(--ink);border-bottom-color:var(--red)}
+.st-body{padding:4px 20px 20px}
+.st-body .sec:first-child{border-top:0;margin-top:0}
+.optgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:2px 16px}
+.optgrid label.ck{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;cursor:pointer}
+.optgrid .ck input{width:22px;height:22px;accent-color:var(--red);flex:none}
+.hintline{margin:0 0 8px;font-size:14px;color:var(--mute)}
+</style>
 <dialog id="settings">
   <div class="dlg">
-    <h2>Réglages</h2>
-    <p class="muted" id="me"></p>
-    <div class="sec">
-      <h3>Nom de la collection</h3>
-      <div class="line"><input id="st-name" aria-label="Nom de la collection"><button class="btn" id="st-name-save" type="button">Renommer</button></div>
-    </div>
-    <div class="sec">
-      <h3>Personnes qui partagent cette collection</h3>
-      <p class="muted" style="margin:0 0 8px;font-size:14px">Chaque personne se connecte avec son compte Google. Ajoute son adresse Gmail exacte.</p>
-      <div class="pills" id="st-members"></div>
-      <div class="line"><input id="st-mail" type="email" placeholder="adresse@gmail.com" aria-label="Adresse e-mail à ajouter"><button class="btn" id="st-mail-add" type="button">Ajouter</button></div>
-    </div>
-    <div class="sec">
-      <h3>Types de livres</h3>
-      <div class="pills" id="st-types"></div>
-      <div class="line"><input id="st-type" placeholder="Jeu de rôle, Artbook…" aria-label="Nouveau type"><button class="btn" id="st-type-add" type="button">Ajouter</button></div>
-    </div>
-    <div class="sec">
-      <h3>Versions</h3>
-      <div class="pills" id="st-versions"></div>
-      <div class="line"><input id="st-version" placeholder="Deluxe, Perfect Edition…" aria-label="Nouvelle version"><button class="btn" id="st-version-add" type="button">Ajouter</button></div>
-    </div>
-    <div class="sec" id="st-switch-sec">
-      <h3>Changer de collection</h3>
-      <div class="line"><select id="st-switch" aria-label="Collection"></select><button class="btn" id="st-new-col" type="button">Nouvelle collection</button></div>
-    </div>
-    <div class="sec">
-      <h3>Sauvegarde</h3>
-      <div class="line"><button class="btn" id="st-export" type="button">Télécharger (CSV)</button><button class="btn" id="st-import-show" type="button">Importer un CSV</button></div>
-      <div id="imp" hidden>
-        <textarea id="imp-txt" placeholder="Colle ici le contenu d'un fichier CSV (colonnes serie;tome;version;titre;auteur;editeur;type;prix;ean;notes)"></textarea>
-        <div class="line"><input type="file" id="imp-file" accept=".csv,text/csv" aria-label="Choisir un fichier CSV"><button class="btn main" id="imp-go" type="button">Importer</button></div>
+    <div class="st-top">
+      <div class="st-head"><h2>Réglages</h2><button class="x" id="st-close" type="button" aria-label="Fermer les réglages">×</button></div>
+      <p class="muted" id="me"></p>
+      <div class="tabs" role="tablist" aria-label="Rubriques des réglages">
+        <button class="tab" role="tab" type="button" data-tab="col" aria-selected="true">Collection</button>
+        <button class="tab" role="tab" type="button" data-tab="lists" aria-selected="false">Listes</button>
+        <button class="tab" role="tab" type="button" data-tab="view" aria-selected="false">Affichage</button>
+        <button class="tab" role="tab" type="button" data-tab="data" aria-selected="false">Sauvegarde</button>
       </div>
     </div>
-    <p class="note" id="st-note"></p>
-    <div class="acts"><button class="btn danger" id="st-out" type="button">Se déconnecter</button><button class="btn main" id="st-close" type="button">Fermer</button></div>
+    <div class="st-body">
+      <p class="note" id="st-note"></p>
+
+      <div class="tabp" data-p="col" role="tabpanel">
+        <div class="sec">
+          <h3>Nom de la collection</h3>
+          <div class="line"><input id="st-name" aria-label="Nom de la collection"><button class="btn" id="st-name-save" type="button">Renommer</button></div>
+        </div>
+        <div class="sec">
+          <h3>Personnes qui partagent cette collection</h3>
+          <p class="hintline">Chaque personne se connecte avec son compte Google. Ajoute son adresse Gmail exacte.</p>
+          <div class="pills" id="st-members"></div>
+          <div class="line"><input id="st-mail" type="email" placeholder="adresse@gmail.com" aria-label="Adresse e-mail à ajouter"><button class="btn" id="st-mail-add" type="button">Ajouter</button></div>
+        </div>
+        <div class="sec" id="st-switch-sec">
+          <h3>Changer de collection</h3>
+          <div class="line"><select id="st-switch" aria-label="Collection"></select><button class="btn" id="st-new-col" type="button">Nouvelle collection</button></div>
+        </div>
+      </div>
+
+      <div class="tabp" data-p="lists" role="tabpanel" hidden>
+        <div class="sec">
+          <h3>Types de livres</h3>
+          <div class="pills" id="st-types"></div>
+          <div class="line"><input id="st-type" placeholder="Jeu de rôle, Artbook…" aria-label="Nouveau type"><button class="btn" id="st-type-add" type="button">Ajouter</button></div>
+        </div>
+        <div class="sec">
+          <h3>Versions</h3>
+          <div class="pills" id="st-versions"></div>
+          <div class="line"><input id="st-version" placeholder="Deluxe, Perfect Edition…" aria-label="Nouvelle version"><button class="btn" id="st-version-add" type="button">Ajouter</button></div>
+        </div>
+      </div>
+
+      <div class="tabp" data-p="view" role="tabpanel" hidden>
+        <p class="hintline" style="margin-top:12px">Ces choix ne concernent que toi : chaque personne de la collection règle son propre affichage.</p>
+        <div id="st-view"></div>
+        <div class="line"><button class="btn ghost" id="st-view-reset" type="button">Tout réafficher</button></div>
+      </div>
+
+      <div class="tabp" data-p="data" role="tabpanel" hidden>
+        <div class="sec">
+          <h3>Sauvegarde</h3>
+          <div class="line"><button class="btn" id="st-export" type="button">Télécharger (CSV)</button><button class="btn" id="st-import-show" type="button">Importer un CSV</button></div>
+          <div id="imp" hidden>
+            <textarea id="imp-txt" placeholder="Colle ici le contenu d'un fichier CSV (colonnes serie;tome;version;titre;auteur;editeur;type;prix;ean;notes…)"></textarea>
+            <div class="line"><input type="file" id="imp-file" accept=".csv,text/csv" aria-label="Choisir un fichier CSV"><button class="btn main" id="imp-go" type="button">Importer</button></div>
+          </div>
+        </div>
+        <div class="sec">
+          <h3>Compte</h3>
+          <div class="line"><button class="btn danger" id="st-out" type="button">Se déconnecter</button></div>
+        </div>
+      </div>
+    </div>
   </div>
 </dialog>
 

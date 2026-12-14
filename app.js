@@ -93,6 +93,14 @@ function selectCollection(c) {
   if (changed) {
     unsubItems && unsubItems(); unsubCats && unsubCats();
     cats = new Map();
+    view = store.get('view-' + me.uid + '-' + c.id, {});
+    unsubPrefs && unsubPrefs();
+    unsubPrefs = onSnapshot(doc(fs, 'collections', c.id, 'prefs', me.uid), snap => {
+      if (snap.metadata.hasPendingWrites) return;
+      view = (snap.exists() ? snap.data()?.view : null) || {};
+      store.set('view-' + me.uid + '-' + c.id, view);
+      render(); renderView();
+    }, () => {});
     unsubCats = onSnapshot(collection(fs, 'collections', c.id, 'catalogue'), snap => {
       cats = new Map(snap.docs.map(d => [d.id, d.data()]));
       render();
@@ -120,6 +128,14 @@ $('#setup-btn').addEventListener('click', async () => {
 
 const types = () => (col?.types?.length ? col.types : DEFAULT_TYPES);
 const versions = () => (col?.versions?.length ? col.versions : DEFAULT_VERSIONS);
+const VIEW_OPTS = [
+  ['Liste des séries', [['L_cover', 'Couvertures'], ['L_type', 'Type (Manga, BD…)'], ['L_who', 'Auteur et éditeur'], ['L_count', 'Nombre de tomes'], ['L_value', 'Valeur de la série'], ['L_missing', 'Tomes manquants']]],
+  ['Page d’une série', [['S_unowned', 'Tomes que je n’ai pas'], ['S_cover', 'Couvertures'], ['S_price', 'Prix'], ['S_title', 'Titres des tomes'], ['S_autres', 'Autres éditions existantes'], ['S_lu', 'Bouton « Lu »'], ['S_retired', 'Livres retirés (perdus, abîmés…)']]],
+  ['En-tête', [['H_value', 'Valeur de la collection']]]
+];
+let view = {};
+const V = k => view[k] !== false;   // tout est affiché par défaut
+let unsubPrefs = null;
 const active = () => items.filter(i => !i.retire);
 const itemsRef = () => collection(fs, 'collections', col.id, 'items');
 
@@ -274,13 +290,14 @@ function renderTypes() {
 function verBtn(it) {
   const v = it.version || 'Normale';
   const tags = [it.retire || '', it.prete ? 'Prêté' + (it.pretA ? ' à ' + it.pretA : '') : '', it.lu && !it.retire ? 'Lu' : ''].filter(Boolean);
-  const sub = [it.retire ? '' : euro(it.prix), ...tags].filter(Boolean).join(' · ') || 'Modifier';
+  const sub = [it.retire || !V('S_price') ? '' : euro(it.prix), ...tags].filter(Boolean).join(' · ') || 'Modifier';
   return `<button type="button" class="v${isSpecial(v) ? ' special' : ''}${it.retire ? ' ret' : ''}${it.prete ? ' loan' : ''}" data-id="${esc(it.id)}"><strong>${esc(v)}</strong><small>${esc(sub)}</small></button>`;
 }
 function render() {
   const gs = groups();
   $('#s-series').textContent = gs.length;
   const act = active();
+  $('#s-val').parentElement.hidden = !V('H_value');
   $('#s-vols').textContent = act.length;
   $('#s-val').textContent = euro(act.reduce((s, i) => s + (typeof i.prix === 'number' ? i.prix : 0), 0)) || '0 €';
   $('#dl-version').innerHTML = [...new Set([...versions(), ...items.map(i => i.version).filter(Boolean)])].map(v => `<option value="${esc(v)}"></option>`).join('');
@@ -301,18 +318,19 @@ function render() {
     <div class="lbtn"><button class="btn main" type="button" data-merge="${esc(d.small.key)}" data-into="${esc(d.big.key)}">Fusionner</button><button class="btn ghost" type="button" data-ign="${esc(d.key)}">Ce sont 2 séries</button></div></div>`).join('');
   if (!shown.length) { $('#list').innerHTML = `<div class="empty"><p>Aucune série de ta collection ne correspond à « ${esc(search)} ».${$('#results').hidden ? ' Appuie sur Entrée pour chercher dans les bases de livres.' : ''}</p></div>`; return; }
 
+  $('#list').classList.toggle('nocv', !V('L_cover'));
   $('#list').innerHTML = shown.map(g => {
     const nb = [...g.tomes.keys()].filter(k => k !== null).length + (g.tomes.has(null) ? 1 : 0);
     const count = g.cat?.tomes?.length && g.total ? `${nb} / ${g.total} tomes` : `${nb} tome${nb > 1 ? 's' : ''}`;
-    const suivie = !g.items.length ? '<span class="type" style="background:transparent;color:inherit;border:1.5px solid currentColor;margin-inline-start:6px">Suivie</span>' : '';
-    const meta = [count, g.special ? `${g.special} version${g.special > 1 ? 's' : ''} spéciale${g.special > 1 ? 's' : ''}` : '', g.value ? euro(g.value) : ''].filter(Boolean).join(' · ');
+    const suivie = !g.items.length ? `<span class="type" style="background:transparent;color:inherit;border:1.5px solid currentColor${V('L_type') ? ';margin-inline-start:6px' : ''}">Suivie</span>` : '';
+    const meta = [V('L_count') ? count : '', V('L_count') && g.special ? `${g.special} version${g.special > 1 ? 's' : ''} spéciale${g.special > 1 ? 's' : ''}` : '', V('L_value') && g.value ? euro(g.value) : ''].filter(Boolean).join(' · ');
     const first = [...g.items].sort((a, b) => (a.tome ?? 1e9) - (b.tome ?? 1e9) || (isSpecial(a.version) ? 1 : 0) - (isSpecial(b.version) ? 1 : 0))[0] || { ean: g.cat?.tomes?.[0]?.ean, couv: '' };
     return `<article class="serie"><a class="head" href="#serie-${esc(g.slug)}">
-      ${coverHtml(itemCover(first, g), g.serie.slice(0, 2), 'cv mini')}
-      <div><span class="type ${esc(g.type)}">${esc(g.type)}</span>${suivie}<h3>${esc(g.serie)}</h3>
-      <p class="who">${esc([g.auteur, g.editeur].filter(Boolean).join(' · ') || 'Auteur et éditeur à compléter')}</p>
-      <p class="meta">${esc(meta)}</p>
-      ${g.missing.length ? `<p class="miss">Manque : ${(r => r.slice(0, 4).map(rangeLabel).join(', ') + (r.length > 4 ? '…' : ''))(ranges(g.missing))}</p>` : ''}</div>
+      ${V('L_cover') ? coverHtml(itemCover(first, g), g.serie.slice(0, 2), 'cv mini') : ''}
+      <div>${V('L_type') || suivie ? `<div>${V('L_type') ? `<span class="type ${esc(g.type)}">${esc(g.type)}</span>` : ''}${suivie}</div>` : ''}<h3>${esc(g.serie)}</h3>
+      ${V('L_who') ? `<p class="who">${esc([g.auteur, g.editeur].filter(Boolean).join(' · ') || 'Auteur et éditeur à compléter')}</p>` : ''}
+      ${meta ? `<p class="meta">${esc(meta)}</p>` : ''}
+      ${V('L_missing') && g.missing.length ? `<p class="miss">Manque : ${(r => r.slice(0, 4).map(rangeLabel).join(', ') + (r.length > 4 ? '…' : ''))(ranges(g.missing))}</p>` : ''}</div>
     </a></article>`;
   }).join('');
 }
@@ -357,8 +375,10 @@ function renderSerie() {
   const nums = new Set([...g.tomes.keys()].filter(k => k !== null));
   for (const t of catBy.keys()) nums.add(t);
   for (let i = 1; i <= g.total; i++) nums.add(i);
-  const list = [...nums].sort((a, b) => a - b);
+  let list = [...nums].sort((a, b) => a - b);
   if (g.tomes.has(null)) list.push(null);
+  if (!V('S_unowned') && !isPrev) list = list.filter(t => g.tomes.has(t) || (V('S_retired') && g.rtomes?.has(t)));
+  $('#sv-grid').classList.toggle('nocv', !V('S_cover'));
   const owned = [...g.tomes.keys()].length;
   $('#sv-title').textContent = g.serie;
   $('#sv-who').textContent = [g.type, g.auteur, g.editeur].filter(Boolean).join(' · ');
@@ -381,23 +401,24 @@ function renderSerie() {
   $('#sv-grid').innerHTML = list.map(t => {
     const own = g.tomes.get(t), c = catBy.get(t);
     const label = t === null ? '—' : 'T' + t;
-    const srcs = own ? own.flatMap(it => itemCover(it, g)) : [...eanCovers(c?.ean), c?.couv];
-    const info = [c?.titre && !own ? c.titre : '', !own && c?.prix ? euro(c.prix) : ''].filter(Boolean).join(' · ');
-    const autres = c?.autres?.length ? `<small class="muted">Existe aussi : ${esc(c.autres.join(', '))}</small>` : '';
+    const ret = V('S_retired') ? (g.rtomes?.get(t) || []) : [];
+    const srcs = own ? own.flatMap(it => itemCover(it, g)) : [...eanCovers(c?.ean), c?.couv, ...ret.flatMap(it => itemCover(it, g))];
+    const titre = V('S_title') ? (own ? own.find(i => i.titre)?.titre : c?.titre) || '' : '';
+    const info = [titre, V('S_price') && !own && c?.prix ? euro(c.prix) : ''].filter(Boolean).join(' · ');
+    const autres = V('S_autres') && c?.autres?.length ? `<small class="muted">Existe aussi : ${esc(c.autres.join(', '))}</small>` : '';
     const vs = own ? own.slice().sort((a, b) => (isSpecial(a.version) ? 1 : 0) - (isSpecial(b.version) ? 1 : 0)) : [];
-    const ret = g.rtomes?.get(t) || [];
     const allLu = own && own.every(i => i.lu);
-    const retHtml = ret.length ? `<div class="vers">${ret.map(verBtn).join('')}</div>` : '';
+    const chips = [...vs, ...ret].map(verBtn).join('') + (own ? `<button type="button" class="v plus" data-add="${esc(g.key)}" data-tome="${t ?? ''}" aria-label="Ajouter une autre version de ce tome">+ Version</button>` : '');
+    const action = own ? (V('S_lu') ? `<button type="button" class="lu-t${allLu ? ' on' : ''}" data-lu="${t ?? ''}" aria-pressed="${allLu}">${allLu ? '✓ Lu' : 'Marquer lu'}</button>` : '')
+                       : (t === null ? '' : `<button type="button" class="have" data-have="${t}">${ret.length ? 'Je l’ai de nouveau' : 'Je l\'ai'}</button>`);
     return `<div class="tc${own ? ' own' : ''}">
-      ${coverHtml(own ? srcs : [...srcs, ...ret.flatMap(it => itemCover(it, g))], label)}
-      <div class="tc-b"><div class="tc-n"><b>${esc(label)}</b>${own ? '<span class="ok-badge">✓ Possédé</span>' : ''}</div>
-      ${info ? `<small class="muted">${esc(info)}</small>` : ''}${autres}
-      ${own ? `<div class="vers">${vs.map(verBtn).join('')}<button type="button" class="v plus" data-add="${esc(g.key)}" data-tome="${t ?? ''}" aria-label="Ajouter une autre version de ce tome">+ Version</button></div>
-               <button type="button" class="lu-t${allLu ? ' on' : ''}" data-lu="${t ?? ''}" aria-pressed="${allLu}">${allLu ? '✓ Lu' : 'Marquer lu'}</button>`
-            : (t === null ? '' : `<button type="button" class="have" data-have="${t}">${ret.length ? 'Je l’ai de nouveau' : 'Je l\'ai'}</button>`)}
-      ${retHtml}
-      </div></div>`;
-  }).join('');
+      ${V('S_cover') ? coverHtml(srcs, label) : ''}
+      <div class="tc-n"><b>${esc(label)}</b>${own ? '<span class="ok-badge">✓ Possédé</span>' : ''}</div>
+      <div class="tc-i">${info ? `<small class="muted">${esc(info)}</small>` : ''}${autres}</div>
+      ${chips ? `<div class="vers">${chips}</div>` : ''}
+      <div class="tc-a">${action}</div>
+    </div>`;
+  }).join('') || `<p class="muted">Aucun tome à afficher avec tes réglages d'affichage (Réglages → Affichage).</p>`;
   if (!isPrev && !g.cat && navigator.onLine && !fetching.has(g.slug) && !justCreated.has(g.slug)) fetchCatalogue(g);
 }
 window.addEventListener('hashchange', () => { $('#sv-from').value = ''; $('#sv-to').value = ''; render(); window.scrollTo(0, 0); });
@@ -1083,7 +1104,26 @@ function renderSettings() {
 }
 const colRef = () => doc(fs, 'collections', col.id);
 const stNote = t => { $('#st-note').textContent = t; };
-$('#set-btn').addEventListener('click', () => { stNote(''); renderSettings(); $('#settings').showModal(); });
+function showTab(name) {
+  for (const b of document.querySelectorAll('#settings .tab')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
+  for (const p of document.querySelectorAll('#settings .tabp')) p.hidden = p.dataset.p !== name;
+  store.set('st-tab', name); stNote('');
+}
+document.querySelector('#settings .tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
+function renderView() {
+  if (!$('#st-view')) return;
+  $('#st-view').innerHTML = VIEW_OPTS.map(([title, opts]) => `<div class="sec"><h3>${esc(title)}</h3><div class="optgrid">${opts.map(([k, l]) => `<label class="ck"><input type="checkbox" data-view="${k}" ${V(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div></div>`).join('');
+}
+let viewT = null;
+function saveView() {
+  store.set('view-' + me.uid + '-' + col.id, view);
+  render();
+  clearTimeout(viewT);
+  viewT = setTimeout(() => setDoc(doc(fs, 'collections', col.id, 'prefs', me.uid), { view, maj: Date.now() }).catch(() => stNote('Réglage gardé sur cet appareil seulement (enregistrement en ligne impossible).')), 600);
+}
+$('#st-view').addEventListener('change', e => { const c = e.target.closest('[data-view]'); if (!c) return; view = { ...view, [c.dataset.view]: c.checked }; saveView(); });
+$('#st-view-reset').addEventListener('click', () => { view = {}; renderView(); saveView(); stNote('Toutes les informations sont de nouveau affichées.'); });
+$('#set-btn').addEventListener('click', () => { renderSettings(); renderView(); showTab(store.get('st-tab', 'col')); $('#settings').showModal(); });
 $('#st-close').addEventListener('click', () => $('#settings').close());
 $('#st-name-save').addEventListener('click', () => { const n = $('#st-name').value.trim(); if (n) updateDoc(colRef(), { nom: n }).then(() => stNote('Collection renommée.')).catch(e => stNote('Erreur : ' + e.code)); });
 $('#st-mail-add').addEventListener('click', () => {
