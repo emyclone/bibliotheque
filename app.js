@@ -25,7 +25,7 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
 };
 let toastT = null;
-function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = !msg; clearTimeout(toastT); if (msg) toastT = setTimeout(() => { t.hidden = true; }, 6000); }
+function toast(msg) { const t = $('#toast'); $('#toast-t').textContent = msg; t.hidden = !msg; clearTimeout(toastT); if (msg) toastT = setTimeout(() => { t.hidden = true; }, 7000); }
 function show(id) { for (const s of ['#login', '#setup', '#app']) $(s).hidden = s !== id; }
 
 /* ================= Firebase ================= */
@@ -411,17 +411,48 @@ function renderSerie() {
     const chips = [...vs, ...ret].map(verBtn).join('') + (own ? `<button type="button" class="v plus" data-add="${esc(g.key)}" data-tome="${t ?? ''}" aria-label="Ajouter une autre version de ce tome">+ Version</button>` : '');
     const action = own ? (V('S_lu') ? `<button type="button" class="lu-t${allLu ? ' on' : ''}" data-lu="${t ?? ''}" aria-pressed="${allLu}">${allLu ? '✓ Lu' : 'Marquer lu'}</button>` : '')
                        : (t === null ? '' : `<button type="button" class="have" data-have="${t}">${ret.length ? 'Je l’ai de nouveau' : 'Je l\'ai'}</button>`);
+    const openLbl = own ? `Ouvrir la fiche du ${label}` : ret.length ? `Ouvrir la fiche du ${label} (retiré)` : `Ajouter le ${label}`;
     return `<div class="tc${own ? ' own' : ''}">
+      <button type="button" class="tc-open" data-open="${t ?? ''}" aria-label="${esc(openLbl)}">
       ${V('S_cover') ? coverHtml(srcs, label) : ''}
-      <div class="tc-n"><b>${esc(label)}</b>${own ? '<span class="ok-badge">✓ Possédé</span>' : ''}</div>
-      <div class="tc-i">${info ? `<small class="muted">${esc(info)}</small>` : ''}${autres}</div>
+      <span class="tc-n"><b>${esc(label)}</b>${own ? '<span class="ok-badge">✓ Possédé</span>' : ''}</span>
+      <span class="tc-i">${info ? `<small class="muted">${esc(info)}</small>` : ''}${autres}</span>
+      </button>
       ${chips ? `<div class="vers">${chips}</div>` : ''}
       <div class="tc-a">${action}</div>
     </div>`;
   }).join('') || `<p class="muted">Aucun tome à afficher avec tes réglages d'affichage (Réglages → Affichage).</p>`;
   if (!isPrev && !g.cat && navigator.onLine && !fetching.has(g.slug) && !justCreated.has(g.slug)) fetchCatalogue(g);
 }
-window.addEventListener('hashchange', () => { $('#sv-from').value = ''; $('#sv-to').value = ''; render(); window.scrollTo(0, 0); });
+let listScroll = 0;
+function goHome(scrollTop) {
+  $('#results').hidden = true; $('#loans').hidden = true;
+  if (location.hash) history.pushState(null, '', location.pathname);
+  render(); window.scrollTo(0, scrollTop ? 0 : listScroll);
+}
+window.addEventListener('hashchange', () => {
+  $('#sv-from').value = ''; $('#sv-to').value = '';
+  render();
+  window.scrollTo(0, currentSlug() ? 0 : listScroll);
+});
+// on mémorise la position dans la liste avant d'ouvrir une série
+document.addEventListener('click', e => { if (!currentSlug() && e.target.closest('#list a.head')) listScroll = window.scrollY; }, true);
+window.addEventListener('popstate', () => { if (!location.hash) { render(); window.scrollTo(0, listScroll); } });
+$('#home').addEventListener('click', e => { e.preventDefault(); $('#q').value = ''; search = ''; goHome(true); });
+$('#toast-x').addEventListener('click', () => { $('#toast').hidden = true; });
+// fenêtres : croix, clic à côté
+document.addEventListener('click', e => { const x = e.target.closest('[data-close]'); if (x) x.closest('dialog')?.close(); });
+for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => { if (e.target === d) d.close(); });
+document.addEventListener('keydown', e => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+  if (e.key === '/' && !typing && !document.querySelector('dialog[open]')) { e.preventDefault(); $('#q').focus(); $('#q').select(); return; }
+  if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;   // Échap ferme déjà les fenêtres
+  if (!$('#cam').hidden) { closeCam(); return; }
+  if (typing && document.activeElement.value) return;                     // Échap vide d'abord le champ
+  if (!$('#results').hidden) { $('#results').hidden = true; return; }
+  if (!$('#loans').hidden) { $('#loans').hidden = true; return; }
+  if (currentSlug()) { goHome(false); }
+});
 
 /* ================= liste de tous les tomes d'une série ================= */
 function matchesSeries(r, g) { return [r.serie, r.serieAlt].some(n => n && (norm(n) === g.key || similar(n, g.serie))); }
@@ -530,7 +561,7 @@ $('#sv-follow').addEventListener('click', () => {
   toast(`« ${g.serie} » ajoutée à ta collection, sans tome pour l'instant. Coche tes tomes quand tu veux.`);
 });
 $('#sv-all').addEventListener('click', () => { const g = previewG; if (!g?.cat?.tomes?.length) return; addTomes(g, g.cat.tomes.map(x => x.t)); });
-$('#sv-back').addEventListener('click', () => { history.pushState(null, '', location.pathname); render(); });
+$('#sv-back').addEventListener('click', () => goHome(false));
 $('#sv-refresh').addEventListener('click', () => { const g = curGroup(); if (g) fetchCatalogue(g); });
 $('#sv-edit').addEventListener('click', () => { const g = curGroup(); if (g) openSerie(g.key); });
 $('#sv-range').addEventListener('click', () => {
@@ -555,6 +586,17 @@ $('#sv-read').addEventListener('click', () => {
 });
 $('#sv-grid').addEventListener('click', e => {
   const g = curGroup(); if (!g) return;
+  const op = e.target.closest('[data-open]');
+  if (op) {
+    const t = op.dataset.open === '' ? null : Number(op.dataset.open);
+    const own = (g.tomes.get(t) || []).slice().sort((a, b) => (isSpecial(a.version) ? 1 : 0) - (isSpecial(b.version) ? 1 : 0));
+    const it = own[0] || (g.rtomes?.get(t) || [])[0];
+    if (it) { openForm(it, { mode: 'edit', id: it.id }, own.length > 1 ? `Tu as ${own.length} versions de ce tome : les autres s'ouvrent depuis leur bouton sous la couverture.` : ''); return; }
+    const c = (g.cat?.tomes || []).find(x => x.t === t) || {};
+    openForm({ serie: g.serie, auteur: g.auteur, editeur: g.editeur, type: g.type, tome: t, version: 'Normale', titre: c.titre || '', prix: c.prix ?? g.prix ?? '', ean: c.ean || '' }, { mode: 'new' },
+      'Tu n’as pas encore ce tome : vérifie les infos puis « Enregistrer » pour l’ajouter.' + (c.ean ? ' Si tu as le livre en main, compare le code EAN avec celui du livre.' : ''));
+    return;
+  }
   const lu = e.target.closest('[data-lu]');
   if (lu) { const t = lu.dataset.lu === '' ? null : Number(lu.dataset.lu); const own = g.tomes.get(t) || []; setLu(own, !own.every(i => i.lu)); return; }
   const h = e.target.closest('[data-have]');
