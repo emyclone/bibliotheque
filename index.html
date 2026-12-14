@@ -176,7 +176,13 @@ header h1{font-size:clamp(26px,5vw,40px)}
 </div>
 
 <style>
-main{padding:20px 0 60px}
+main{padding:14px 0 60px}
+.listbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:14px}
+.sortl{display:flex;gap:8px;align-items:center;font-weight:700;font-size:15px}
+.sortl select{font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);min-height:42px}
+#list-count{font-size:14px;margin-inline-start:auto}
+.readl{margin:4px 0 0;font-size:14px;color:var(--mute)}
+.readl.done{color:var(--ok);font-weight:700}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:14px;align-items:stretch}
 .serie{display:flex}.serie .head{flex:1}
 .grid.nocv .head{grid-template-columns:minmax(0,1fr)}.grid.nocv .cv{display:none}
@@ -215,10 +221,21 @@ main{padding:20px 0 60px}
 .empty h2{font-size:28px;color:var(--ink);margin-bottom:10px}
 @media(max-width:520px){.tome{grid-template-columns:48px minmax(0,1fr)}}
 </style>
-<main><div class="wrap"><div class="grid" id="list"></div></div></main>
+<main><div class="wrap">
+  <div class="listbar">
+    <label class="sortl">Trier par <select id="sort">
+      <option value="az">Nom (A → Z)</option><option value="recent">Derniers ajouts</option><option value="manque">Plus de tomes manquants</option><option value="valeur">Valeur</option><option value="alire">Plus de tomes à lire</option>
+    </select></label>
+    <button type="button" class="chip" id="only-unread" aria-pressed="false">À lire seulement</button>
+    <span id="list-count" class="muted"></span>
+  </div>
+  <div class="grid" id="list"></div></div></main>
 
 <style>
 #sv{padding:18px 0 60px}
+.sv-nav{display:flex;flex-wrap:wrap;gap:8px}
+.sv-ps span{display:inline-block;max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;font-weight:500}
+@media(max-width:520px){.sv-ps span{display:none}.sv-ps{min-width:46px}}
 .sv-top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between;border-bottom:2px solid var(--ink);padding-bottom:16px}
 #sv-title{font-size:clamp(28px,6vw,46px);margin:10px 0 6px}
 .sv-tools{display:flex;gap:8px;flex-wrap:wrap}
@@ -252,7 +269,8 @@ main{padding:20px 0 60px}
   <div class="wrap">
     <div class="sv-top">
       <div>
-        <button class="btn ghost" id="sv-back" type="button">← Toutes les séries</button>
+        <div class="sv-nav"><button class="btn ghost" id="sv-back" type="button">← Toutes les séries</button>
+          <button class="btn ghost sv-ps" id="sv-prev-s" type="button" hidden>‹ <span></span></button><button class="btn ghost sv-ps" id="sv-next-s" type="button" hidden><span></span> ›</button></div>
         <h2 id="sv-title"></h2>
         <p class="muted" id="sv-who" style="margin:0"></p>
         <p id="sv-stats" style="margin:4px 0 0;font-weight:700"></p>
@@ -290,6 +308,11 @@ dialog::backdrop{background:rgb(0 0 0/.55)}
 .dlg h2{font-size:26px;margin-bottom:6px}
 .dlg-h{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
 .dlg-h h2{margin:4px 0 6px}
+.f-nav-w{display:flex;gap:6px;align-items:center;flex:none}
+.f-nav{display:flex;gap:6px;align-items:center;margin-inline-end:6px}
+.f-nav .x[disabled]{opacity:.35;cursor:default}
+#f-pos{font-size:13px;min-width:38px;text-align:center}
+@media(max-width:520px){.dlg-h h2{font-size:21px}.f-nav-w .x{width:40px;height:40px}#f-pos{min-width:30px}}
 .x{flex:none;width:44px;height:44px;border-radius:8px;border:1.5px solid var(--line);background:transparent;font-size:22px;line-height:1;color:inherit}
 .x:hover{background:var(--hl)}
 .note{margin:8px 0 0;padding:10px 12px;border-radius:8px;background:var(--hl);font-size:14px}
@@ -309,7 +332,8 @@ dialog::backdrop{background:rgb(0 0 0/.55)}
 </style>
 <dialog id="dlg">
   <form class="dlg" id="form" method="dialog">
-    <div class="dlg-h"><h2 id="f-h">Nouveau livre</h2><button class="x" type="button" data-close aria-label="Fermer">×</button></div>
+    <div class="dlg-h"><h2 id="f-h">Nouveau livre</h2>
+      <div class="f-nav-w"><span id="f-nav" class="f-nav" hidden><button class="x" type="button" id="f-prev" aria-label="Fiche précédente de la série" title="Fiche précédente (tes changements sont enregistrés)">‹</button><span id="f-pos" class="muted"></span><button class="x" type="button" id="f-next" aria-label="Fiche suivante de la série" title="Fiche suivante (tes changements sont enregistrés)">›</button></span><button class="x" type="button" data-close aria-label="Fermer">×</button></div></div>
     <p class="note" id="f-note"></p>
     <div class="f">
       <label class="full">Série<input id="f-serie" list="dl-series" required placeholder="Les Carnets de l'apothicaire"></label>

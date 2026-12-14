@@ -129,7 +129,7 @@ $('#setup-btn').addEventListener('click', async () => {
 const types = () => (col?.types?.length ? col.types : DEFAULT_TYPES);
 const versions = () => (col?.versions?.length ? col.versions : DEFAULT_VERSIONS);
 const VIEW_OPTS = [
-  ['Liste des séries', [['L_cover', 'Couvertures'], ['L_type', 'Type (Manga, BD…)'], ['L_who', 'Auteur et éditeur'], ['L_count', 'Nombre de tomes'], ['L_value', 'Valeur de la série'], ['L_missing', 'Tomes manquants']]],
+  ['Liste des séries', [['L_cover', 'Couvertures'], ['L_type', 'Type (Manga, BD…)'], ['L_who', 'Auteur et éditeur'], ['L_count', 'Nombre de tomes'], ['L_read', 'Progression de lecture'], ['L_value', 'Valeur de la série'], ['L_missing', 'Tomes manquants']]],
   ['Page d’une série', [['S_unowned', 'Tomes que je n’ai pas'], ['S_cover', 'Couvertures'], ['S_price', 'Prix'], ['S_title', 'Titres des tomes'], ['S_autres', 'Autres éditions existantes'], ['S_lu', 'Bouton « Lu »'], ['S_retired', 'Livres retirés (perdus, abîmés…)']]],
   ['En-tête', [['H_value', 'Valeur de la collection']]]
 ];
@@ -156,6 +156,9 @@ function groups() {
     for (const it of g.items) { const k = typeof it.tome === 'number' ? it.tome : null; if (!t.has(k)) t.set(k, []); t.get(k).push(it); }
     for (const it of g.retired) { const k = typeof it.tome === 'number' ? it.tome : null; if (!rt.has(k)) rt.set(k, []); rt.get(k).push(it); }
     g.tomes = t; g.rtomes = rt;
+    g.readT = [...t.values()].filter(vs => vs.some(i => i.lu)).length;   // tomes lus (au moins une version)
+    g.unread = t.size - g.readT;
+    g.recent = Math.max(0, ...g.all.map(i => i.ajout || 0));
     const ints = [...t.keys()].filter(k => Number.isInteger(k) && k > 0);
     const max = ints.length ? Math.max(...ints) : 0;
     g.slug = slug(g.key);
@@ -176,7 +179,7 @@ function groups() {
     const ts = (c.tomes || []).filter(x => Number.isInteger(x.t));
     const total = Math.max(0, ...ts.map(x => x.t));
     out.push({ key: norm(c.serie), slug: id, serie: c.serie, auteur: c.auteur || '', editeur: c.editeur || '', type: c.type || 'Autre', items: [], all: [], retired: [], tomes: new Map(), rtomes: new Map(), cat: c, total,
-      missing: Array.from({ length: total }, (_, i) => i + 1), special: 0, value: 0, next: total + 1, suivie: true,
+      missing: Array.from({ length: total }, (_, i) => i + 1), special: 0, value: 0, next: total + 1, suivie: true, readT: 0, unread: 0, recent: c.maj || 0,
       prix: num(mostCommon(ts.filter(x => typeof x.prix === 'number').map(x => String(x.prix)))) });
   }
   return out.sort((a, b) => a.serie.localeCompare(b.serie, 'fr', { sensitivity: 'base' }));
@@ -307,9 +310,10 @@ function render() {
   $('#dl-editeur').innerHTML = [...new Set(items.map(i => i.editeur).filter(Boolean))].sort().map(e => `<option value="${esc(e)}"></option>`).join('');
   renderTypes();
 
-  const q = norm(search);
-  const shown = gs.filter(g => (filterType === 'Tous' || g.type === filterType) &&
-    (!q || norm([g.serie, g.auteur, g.editeur].join(' ')).includes(q) || fuzzyScore(search, [g.serie, g.auteur, g.editeur].join(' ')) >= 0.75 || g.all?.some(i => { const t = [i.serie, i.auteur, i.editeur, i.titre, i.version].join(' '); return norm(t).includes(q) || fuzzyScore(search, t) >= 0.75; })));
+  const shown = visibleGroups(gs);
+  $('#sort').value = view.sort || 'az';
+  $('#only-unread').setAttribute('aria-pressed', String(!!view.unread));
+  $('#list-count').textContent = gs.length ? `${shown.length} série${shown.length > 1 ? 's' : ''}${shown.length !== gs.length ? ' sur ' + gs.length : ''}` : '';
   renderSerie();
   if (!gs.length) { $('#list').innerHTML = `<div class="empty"><h2>Ta collection est vide</h2><p>Scanne tes livres à la suite (scannette ou bouton « Scanner »), puis clique sur « Tout ajouter ».</p></div>`; return; }
   const dups = duplicatePairs();
@@ -330,10 +334,29 @@ function render() {
       <div>${V('L_type') || suivie ? `<div>${V('L_type') ? `<span class="type ${esc(g.type)}">${esc(g.type)}</span>` : ''}${suivie}</div>` : ''}<h3>${esc(g.serie)}</h3>
       ${V('L_who') ? `<p class="who">${esc([g.auteur, g.editeur].filter(Boolean).join(' · ') || 'Auteur et éditeur à compléter')}</p>` : ''}
       ${meta ? `<p class="meta">${esc(meta)}</p>` : ''}
+      ${V('L_read') && g.tomes.size ? `<p class="readl${g.unread ? '' : ' done'}">${g.unread ? `Lus : ${g.readT} / ${g.tomes.size}` : '✓ Tout lu'}</p>` : ''}
       ${V('L_missing') && g.missing.length ? `<p class="miss">Manque : ${(r => r.slice(0, 4).map(rangeLabel).join(', ') + (r.length > 4 ? '…' : ''))(ranges(g.missing))}</p>` : ''}</div>
     </a></article>`;
   }).join('');
 }
+
+/* ================= tri et filtre de la liste ================= */
+const SORTS = {
+  az: (a, b) => a.serie.localeCompare(b.serie, 'fr', { sensitivity: 'base' }),
+  recent: (a, b) => b.recent - a.recent,
+  manque: (a, b) => b.missing.length - a.missing.length,
+  valeur: (a, b) => b.value - a.value,
+  alire: (a, b) => b.unread - a.unread,
+};
+function visibleGroups(gs = groups()) {
+  const q = norm(search);
+  const list = gs.filter(g => (filterType === 'Tous' || g.type === filterType) && (!view.unread || g.unread > 0) &&
+    (!q || norm([g.serie, g.auteur, g.editeur].join(' ')).includes(q) || fuzzyScore(search, [g.serie, g.auteur, g.editeur].join(' ')) >= 0.75 || g.all?.some(i => { const t = [i.serie, i.auteur, i.editeur, i.titre, i.version].join(' '); return norm(t).includes(q) || fuzzyScore(search, t) >= 0.75; })));
+  const cmp = SORTS[view.sort] || SORTS.az;
+  return list.sort((a, b) => cmp(a, b) || SORTS.az(a, b));
+}
+$('#sort').addEventListener('change', () => { view = { ...view, sort: $('#sort').value }; saveView(); });
+$('#only-unread').addEventListener('click', () => { view = { ...view, unread: !view.unread }; saveView(); });
 
 /* ================= livres prêtés ================= */
 function renderLoans() {
@@ -382,7 +405,15 @@ function renderSerie() {
   const owned = [...g.tomes.keys()].length;
   $('#sv-title').textContent = g.serie;
   $('#sv-who').textContent = [g.type, g.auteur, g.editeur].filter(Boolean).join(' · ');
-  $('#sv-stats').textContent = [g.cat?.tomes?.length ? `${owned} tome${owned > 1 ? 's' : ''} sur ${g.total}` : `${owned} tome${owned > 1 ? 's' : ''}`, g.special ? `${g.special} version${g.special > 1 ? 's' : ''} spéciale${g.special > 1 ? 's' : ''}` : '', g.value ? euro(g.value) : ''].filter(Boolean).join(' · ');
+  const order = isPrev ? [] : visibleGroups();
+  const pos = order.findIndex(x => x.slug === g.slug);
+  const pv = pos > 0 ? order[pos - 1] : null, nx = pos >= 0 && pos < order.length - 1 ? order[pos + 1] : null;
+  $('#sv-prev-s').hidden = !pv; $('#sv-next-s').hidden = !nx;
+  $('#sv-prev-s').dataset.go = pv?.slug || ''; $('#sv-next-s').dataset.go = nx?.slug || '';
+  $('#sv-prev-s').title = pv ? 'Série précédente : ' + pv.serie : ''; $('#sv-next-s').title = nx ? 'Série suivante : ' + nx.serie : '';
+  $('#sv-next-s').querySelector('span').textContent = nx ? nx.serie : '';
+  $('#sv-prev-s').querySelector('span').textContent = pv ? pv.serie : '';
+  $('#sv-stats').textContent = [g.cat?.tomes?.length ? `${owned} tome${owned > 1 ? 's' : ''} sur ${g.total}` : `${owned} tome${owned > 1 ? 's' : ''}`, g.special ? `${g.special} version${g.special > 1 ? 's' : ''} spéciale${g.special > 1 ? 's' : ''}` : '', g.value ? euro(g.value) : '', g.tomes.size ? (g.unread ? `${g.readT} lu${g.readT > 1 ? 's' : ''}` : 'tout lu') : ''].filter(Boolean).join(' · ');
   let st;
   if (isPrev) {
     $('#sv-type').innerHTML = types().map(t => `<option ${t === g.type ? 'selected' : ''}>${esc(t)}</option>`).join('');
@@ -446,6 +477,9 @@ for (const d of document.querySelectorAll('dialog')) d.addEventListener('click',
 document.addEventListener('keydown', e => {
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
   if (e.key === '/' && !typing && !document.querySelector('dialog[open]')) { e.preventDefault(); $('#q').focus(); $('#q').select(); return; }
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !typing && !document.querySelector('dialog[open]') && currentSlug() && currentSlug() !== '§apercu') {
+    const b = $(e.key === 'ArrowLeft' ? '#sv-prev-s' : '#sv-next-s'); if (!b.hidden) b.click(); return;
+  }
   if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;   // Échap ferme déjà les fenêtres
   if (!$('#cam').hidden) { closeCam(); return; }
   if (typing && document.activeElement.value) return;                     // Échap vide d'abord le champ
@@ -562,6 +596,7 @@ $('#sv-follow').addEventListener('click', () => {
 });
 $('#sv-all').addEventListener('click', () => { const g = previewG; if (!g?.cat?.tomes?.length) return; addTomes(g, g.cat.tomes.map(x => x.t)); });
 $('#sv-back').addEventListener('click', () => goHome(false));
+for (const id of ['#sv-prev-s', '#sv-next-s']) $(id).addEventListener('click', () => { const s2 = $(id).dataset.go; if (s2) location.hash = 'serie-' + s2; });
 $('#sv-refresh').addEventListener('click', () => { const g = curGroup(); if (g) fetchCatalogue(g); });
 $('#sv-edit').addEventListener('click', () => { const g = curGroup(); if (g) openSerie(g.key); });
 $('#sv-range').addEventListener('click', () => {
@@ -898,7 +933,14 @@ function openForm(o = {}, ctx = { mode: 'new' }, note = '') {
   $('#f-save').textContent = form.mode === 'lot' ? 'Ajouter à la collection' : 'Enregistrer';
   $('#f-note').textContent = note;
   const del = $('#f-del'); del.hidden = form.mode === 'new'; del.textContent = form.mode === 'lot' ? 'Retirer de la liste' : 'Supprimer'; del.classList.remove('armed');
-  $('#dlg').showModal();
+  // fiche précédente / suivante dans la série
+  const cur = form.mode === 'edit' ? items.find(i => i.id === form.id) : null;
+  const sib = cur ? siblings(cur) : [], idx = cur ? sib.findIndex(x => x.id === cur.id) : -1;
+  $('#f-nav').hidden = !cur || sib.length < 2;
+  $('#f-prev').disabled = idx <= 0; $('#f-next').disabled = idx < 0 || idx >= sib.length - 1;
+  $('#f-pos').textContent = cur ? `${idx + 1} / ${sib.length}` : '';
+  form.sig = formSig();
+  if (!$('#dlg').open) $('#dlg').showModal();
   setTimeout(() => $(form.mode === 'edit' ? '#f-version' : (o.serie ? '#f-tome' : '#f-serie')).focus(), 30);
 }
 function seriesAutofill() {
@@ -913,16 +955,17 @@ function seriesAutofill() {
 $('#f-serie').addEventListener('change', seriesAutofill);
 $('#f-prete').addEventListener('change', () => { $('#f-pret-l').hidden = !$('#f-prete').checked; if ($('#f-prete').checked) $('#f-pretA').focus(); });
 $('#f-cancel').addEventListener('click', () => $('#dlg').close());
-$('#form').addEventListener('submit', async e => {
-  e.preventDefault();
+function formSig() { return JSON.stringify([...F.map(k => $('#f-' + k).value), $('#f-lu').checked, $('#f-prete').checked, $('#f-pretA').value, $('#f-retire').value]); }
+// enregistre la fiche ouverte ; renvoie le livre enregistré, ou null si la fiche est incomplète
+function saveForm() {
   const raw = {}; for (const k of F) raw[k] = $('#f-' + k).value;
   const prevIt = form.mode === 'edit' ? (items.find(i => i.id === form.id) || {}) : {};
   raw.lu = $('#f-lu').checked; raw.prete = $('#f-prete').checked; raw.pretA = $('#f-pretA').value; raw.retire = $('#f-retire').value;
   raw.pretLe = prevIt.prete ? prevIt.pretLe : ''; raw.retireLe = prevIt.retire === raw.retire ? prevIt.retireLe : '';
   const o = cleanItem(raw);
-  if (!o.serie) { $('#f-serie').focus(); return; }
+  if (!o.serie) { $('#f-serie').focus(); return null; }
   store.set('last-type', o.type);
-  try {
+  {
     if (form.mode === 'edit') {
       const old = items.find(i => i.id === form.id) || {};
       setDoc(doc(itemsRef(), form.id), { ...o, ajout: old.ajout || Date.now(), par: old.par || me.email, maj: Date.now() }).catch(err => toast('Erreur d’enregistrement (' + err.code + ').'));
@@ -931,11 +974,31 @@ $('#form').addEventListener('submit', async e => {
       if (form.mode === 'lot') { lot = lot.filter(l => l.lid !== form.lid); saveLot(); renderLot(); }
     }
     open.add(norm(o.serie));
-    $('#dlg').close();
-    toast(`Enregistré : ${o.serie}${o.tome !== null ? ' — T' + o.tome : ''} · ${o.version}`);
-    $('#q').value = ''; search = ''; render();
-  } catch (err) { $('#f-note').textContent = 'Échec de l’enregistrement : ' + (err.code || err.message); }
+  }
+  return o;
+}
+const savedMsg = o => `Enregistré : ${o.serie}${o.tome !== null ? ' — T' + o.tome : ''} · ${o.version}`;
+$('#form').addEventListener('submit', e => {
+  e.preventDefault();
+  const o = saveForm(); if (!o) return;
+  $('#dlg').close(); toast(savedMsg(o));
+  $('#q').value = ''; search = ''; render();
 });
+// les fiches de la même série, dans l'ordre des tomes
+function siblings(it) {
+  return items.filter(i => norm(i.serie) === norm(it.serie)).sort((a, b) => (a.tome ?? 1e9) - (b.tome ?? 1e9) || (isSpecial(a.version) ? 1 : 0) - (isSpecial(b.version) ? 1 : 0) || String(a.version).localeCompare(String(b.version)) || (a.retire ? 1 : 0) - (b.retire ? 1 : 0));
+}
+function formNav(dir) {
+  if (form.mode !== 'edit') return;
+  const cur = items.find(i => i.id === form.id); if (!cur) return;
+  const sib = siblings(cur), i = sib.findIndex(x => x.id === cur.id), next = sib[i + dir];
+  if (!next) return;
+  let msg = '';
+  if (formSig() !== form.sig) { const o = saveForm(); if (!o) return; msg = savedMsg(o) + '. '; }
+  openForm(next, { mode: 'edit', id: next.id }, msg ? msg.trim() : '');
+}
+$('#f-prev').addEventListener('click', () => formNav(-1));
+$('#f-next').addEventListener('click', () => formNav(1));
 let delArm = null;
 $('#f-del').addEventListener('click', async () => {
   const b = $('#f-del');
