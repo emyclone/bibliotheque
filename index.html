@@ -51,6 +51,8 @@ header h1{font-size:clamp(26px,5vw,40px)}
 .stats div{display:flex;flex-direction:column}
 .stats b{font:22px "Dela Gothic One";line-height:1.1}
 .stats span{font-size:13px;color:#bdb7ad}
+.stat-btn{display:flex;flex-direction:column;background:transparent;border:2px solid #555;border-radius:8px;color:inherit;padding:2px 10px;text-align:start}
+.stat-btn b{font:22px "Dela Gothic One";line-height:1.1}.stat-btn span{font-size:13px;color:#bdb7ad}
 .gear{background:transparent;border:2px solid #555;color:#f4f1ea;border-radius:8px;width:46px;height:46px;display:grid;place-items:center}
 .gear svg{width:22px;height:22px}
 #net{font-size:13px;color:#ffd166}
@@ -108,6 +110,7 @@ header h1{font-size:clamp(26px,5vw,40px)}
       <div><b id="s-series">0</b><span>séries</span></div>
       <div><b id="s-vols">0</b><span>livres</span></div>
       <div><b id="s-val">0 €</b><span>valeur</span></div>
+      <button type="button" id="s-loan-btn" class="stat-btn" hidden><b id="s-loan">0</b><span>prêtés</span></button>
       <button class="gear" id="set-btn" type="button" aria-label="Réglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
   </div>
@@ -152,6 +155,10 @@ header h1{font-size:clamp(26px,5vw,40px)}
     <div class="panel-h"><h2 id="lot-h">Livres scannés</h2><div><button class="btn ghost" id="lot-clear" type="button">Vider</button><button class="btn main" id="lot-save" type="button">Tout ajouter</button></div></div>
     <div id="lot-list"></div>
   </section>
+  <section class="panel" id="loans" hidden>
+    <div class="panel-h"><h2>Livres prêtés</h2><div><button class="btn ghost" id="loans-close" type="button">Fermer</button></div></div>
+    <div id="loans-list"></div>
+  </section>
   <section class="panel" id="dups" hidden>
     <div class="panel-h"><h2>Séries peut-être en double</h2></div>
     <div id="dups-list"></div>
@@ -190,6 +197,10 @@ main{padding:20px 0 60px}
 .v.special{border-color:var(--red)}
 .v.special strong{color:var(--red)}
 .v.plus{border-style:dashed;color:var(--mute);font-weight:700}
+.v.ret{opacity:.6;border-style:dashed}.v.ret strong{text-decoration:line-through;color:var(--mute)}
+.v.loan{border-color:#d6a21e}
+.lu-t{min-height:38px;border-radius:8px;border:1.5px solid var(--line);background:transparent;font-weight:700;color:var(--mute);margin-top:2px}
+.lu-t.on{border-color:var(--ok);color:var(--ok)}
 .tome.gap>b,.tome.gap .vers{color:var(--mute)}
 .tools{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
 .empty{grid-column:1/-1;text-align:center;padding:50px 10px;color:var(--mute)}
@@ -233,7 +244,7 @@ main{padding:20px 0 60px}
       <div class="sv-tools"><span id="sv-prev" hidden style="display:contents"><button class="btn" id="sv-follow" type="button">Ajouter la série (sans tome)</button><button class="btn main" id="sv-all" type="button">Ajouter toute la série</button></span><button class="btn ghost" id="sv-refresh" type="button">Actualiser la liste des tomes</button><button class="btn" id="sv-edit" type="button">Modifier la série</button></div>
     </div>
     <p id="sv-status"></p>
-    <div class="sv-range"><span>J'ai du</span><label>T <input id="sv-from" type="number" min="1" inputmode="numeric" aria-label="Premier tome"></label><span>au</span><label>T <input id="sv-to" type="number" min="1" inputmode="numeric" aria-label="Dernier tome"></label><button class="btn" id="sv-range" type="button">Cocher ces tomes</button><label id="sv-type-l" hidden style="display:flex;gap:6px;align-items:center">Type <select id="sv-type" style="font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);min-height:44px"></select></label></div>
+    <div class="sv-range"><span>J'ai du</span><label>T <input id="sv-from" type="number" min="1" inputmode="numeric" aria-label="Premier tome"></label><span>au</span><label>T <input id="sv-to" type="number" min="1" inputmode="numeric" aria-label="Dernier tome"></label><button class="btn" id="sv-range" type="button">Cocher ces tomes</button><button class="btn ghost" id="sv-read" type="button">Marquer comme lus</button><label id="sv-type-l" hidden style="display:flex;gap:6px;align-items:center">Type <select id="sv-type" style="font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);min-height:44px"></select></label></div>
     <div id="sv-grid"></div>
   </div>
 </section>
@@ -267,6 +278,11 @@ dialog::backdrop{background:rgb(0 0 0/.55)}
 .f label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:700}
 .f .full{grid-column:1/-1}
 .f input,.f select,.f textarea{font-size:16px;font-weight:400;padding:10px 12px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);min-height:46px}
+.suivi{border:1.5px solid var(--line);border-radius:8px;padding:10px 12px 12px;display:grid;gap:10px;margin:0}
+.suivi legend{font-weight:700;font-size:14px;padding:0 4px}
+.ck-row{display:flex;gap:18px;flex-wrap:wrap}
+.f label.ck{flex-direction:row;align-items:center;gap:8px;font-size:16px;min-height:44px}
+.ck input{width:22px;height:22px;accent-color:var(--red)}
 .acts{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;margin-top:18px}
 .acts div{display:flex;gap:10px;flex-wrap:wrap}
 @media(max-width:520px){.f{grid-template-columns:minmax(0,1fr)}}
@@ -286,6 +302,13 @@ dialog::backdrop{background:rgb(0 0 0/.55)}
       <label>Prix (€)<input id="f-prix" type="text" inputmode="decimal" placeholder="7,20"></label>
       <div class="full" style="display:flex;gap:8px;align-items:end;flex-wrap:wrap"><label style="flex:1 1 200px">Code EAN<input id="f-ean" inputmode="numeric" placeholder="978…"></label><button type="button" class="btn ghost" id="f-ean-go">Remplir depuis ce code</button></div>
       <label class="full">Notes<textarea id="f-notes" rows="2" placeholder="Dédicace, état…"></textarea></label>
+      <fieldset class="full suivi"><legend>Suivi</legend>
+        <div class="ck-row"><label class="ck"><input type="checkbox" id="f-lu"> Lu</label><label class="ck"><input type="checkbox" id="f-prete"> Prêté</label></div>
+        <label id="f-pret-l" hidden>À qui ?<input id="f-pretA" placeholder="Prénom"></label>
+        <label>Retiré de la collection<select id="f-retire"></select></label>
+        <p class="muted" style="margin:0;font-size:13px">Un livre retiré (perdu, abîmé…) garde sa fiche mais ne compte plus dans ta collection.</p>
+        <p id="f-suivi-info" style="margin:0;font-size:13px"></p>
+      </fieldset>
       <div class="full" style="display:grid;grid-template-columns:90px minmax(0,1fr);gap:12px;align-items:center">
         <div id="f-cv"></div>
         <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start"><b style="font-size:14px">Couverture</b>
@@ -303,7 +326,7 @@ dialog::backdrop{background:rgb(0 0 0/.55)}
 <datalist id="dl-series"></datalist>
 <datalist id="dl-known"></datalist>
 <datalist id="dl-editeur"></datalist>
-<datalist id="dl-version"><option>Normale</option><option>Collector</option><option>Édition limitée</option><option>Intégrale</option><option>Coffret</option><option>Perfect Edition</option><option>Deluxe</option></datalist>
+<datalist id="dl-version"></datalist>
 
 <!-- Modifier une série -->
 <dialog id="serie-dlg">
@@ -353,6 +376,11 @@ dialog::backdrop{background:rgb(0 0 0/.55)}
       <h3>Types de livres</h3>
       <div class="pills" id="st-types"></div>
       <div class="line"><input id="st-type" placeholder="Jeu de rôle, Artbook…" aria-label="Nouveau type"><button class="btn" id="st-type-add" type="button">Ajouter</button></div>
+    </div>
+    <div class="sec">
+      <h3>Versions</h3>
+      <div class="pills" id="st-versions"></div>
+      <div class="line"><input id="st-version" placeholder="Deluxe, Perfect Edition…" aria-label="Nouvelle version"><button class="btn" id="st-version-add" type="button">Ajouter</button></div>
     </div>
     <div class="sec" id="st-switch-sec">
       <h3>Changer de collection</h3>
