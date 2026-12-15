@@ -41,6 +41,7 @@ with sync_playwright() as p:
     kmics = [e for e in eds if 'Kmics' in e]
     check('Kmics : une seule ligne, avec ses 7 tomes', len(kmics) == 1 and '7 tomes' in kmics[0], str(kmics))
     check('Kmics : marquée « Dans ma collection »', bool(kmics) and 'Dans ma collection' in kmics[0])
+    check('Kmics : pas mélangé avec le livre de 1979 d’un autre « Lee »', bool(kmics) and 'Kmics' in kmics[0] and '1979' not in kmics[0], str(kmics))
     check('Kmics : en tête des résultats', bool(eds) and 'Kmics' in eds[0])
     kioon = [e for e in eds if 'Ki-oon' in e and 'Kuroi' in e]
     check('Ki-oon (Shiro Kuroi) : ligne à part, 3 tomes', len(kioon) == 1 and '3 tomes' in kioon[0], str(kioon))
@@ -126,6 +127,17 @@ with sync_playwright() as p:
     check('quota Google : on ne réessaie pas Google tout de suite', sum(1 for k, q in searchmock.LOG if k == 'google') == n0)
     searchmock.QUOTA['google'] = False
     print('   requêtes envoyées :', len(searchmock.LOG))
+    b.close()
+    # 8d. clé Google Books enregistrée dans les réglages, puis utilisée
+    b, pg = start(p)
+    pg.click('#set-btn'); pg.wait_for_timeout(200)
+    pg.fill('#st-gkey', 'AIzaSyTEST0123456789abcdefghijklmnopqrs'); pg.click('#st-gkey-save'); pg.wait_for_timeout(300)
+    check('clé Google : enregistrée dans la collection', (pg.evaluate("window.__db.get('collections/id1/meta/cles')") or {}).get('googleBooks', '').startswith('AIza'))
+    pg.click('#st-close'); pg.wait_for_timeout(200)
+    urls = []
+    pg.on('request', lambda r: urls.append(r.url) if 'googleapis.com/books' in r.url else None)
+    typ(pg, 'frieren', 2500)
+    check('clé Google : envoyée avec les recherches', bool(urls) and all('key=AIza' in u for u in urls), str(len(urls)))
     b.close()
     # 8c. « pika roman » : mots-filtres
     b, pg = start(p)

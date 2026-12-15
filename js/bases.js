@@ -1,4 +1,5 @@
 // Recherche dans les bases de livres : BnF, Google Books, Open Library
+import { S } from './etat.js';
 import { norm, num, store } from './outils.js';
 import { findEdition, types } from './donnees.js';
 
@@ -86,7 +87,8 @@ function parseGoogle(v) {
   return { sortie: i.publishedDate || '', _full: [full, (i.categories || []).join(' ')].join(' '), src: 'Google Books', serie: cleanVersion(p.serie), tome: p.tome, titre: p.titre, auteur: (i.authors || []).join(', '), editeur: i.publisher || '', prix: price ?? null, ean, version: guessVersion(full), couv, _cat: (i.categories || []).join(' ') };
 }
 export async function google(q, max = 10, start = 0) {
-  const d = await getJSON('https://www.googleapis.com/books/v1/volumes?country=FR&printType=books&langRestrict=fr&maxResults=' + max + '&startIndex=' + start + '&q=' + encodeURIComponent(q));
+  const key = S.gkey ? '&key=' + encodeURIComponent(S.gkey) : '';   // clé facultative : limite de recherches bien plus haute
+  const d = await getJSON('https://www.googleapis.com/books/v1/volumes?country=FR&printType=books&langRestrict=fr&maxResults=' + max + '&startIndex=' + start + '&q=' + encodeURIComponent(q) + key);
   return (d.items || []).map(parseGoogle);
 }
 export async function googlePaged(q, pages = 3) { const out = []; for (let p = 0; p < pages; p++) { const r = await google(q, 40, p * 40); out.push(...r); if (r.length < 40) break; } return out; }

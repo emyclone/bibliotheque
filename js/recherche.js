@@ -76,7 +76,7 @@ function editions(records, q) {
     if (r.ean ? !frIsbn(r.ean) : r.src !== 'BnF') continue;
     const sc = fz(r); if (sc < 0.35) continue;
     const name = r.serieAlt && norm(r.serieAlt).includes(norm(r.serie)) && records.some(x => x !== r && norm(x.serie) === norm(r.serieAlt)) ? r.serieAlt : r.serie;
-    const sameAuthor = e => !r.auteur || e.rs.some(x => !x.auteur || norm(x.auteur).split(' ').some(w => w.length >= 3 && norm(r.auteur).split(' ').includes(w)));
+    const sameAuthor = e => !r.auteur || e.rs.some(x => !x.auteur || norm(x.auteur).split(' ').some(w => w.length >= 4 && norm(r.auteur).split(' ').includes(w)));
     // même nom + même éditeur ; si l'un des deux éditeurs manque, il faut aussi un auteur en commun
     let ed = eds.find(e => (e.key === norm(name) || similar(e.serie, name)) && (e.editeur && r.editeur ? pubCompatible(e.editeur, r.editeur) : sameAuthor(e)));
     if (!ed) { ed = { key: norm(name), serie: name, editeur: '', rs: [], score: 0 }; eds.push(ed); }
@@ -84,7 +84,7 @@ function editions(records, q) {
     if (!ed.editeur && r.editeur) ed.editeur = r.editeur;
   }
   // éditeur inconnu (fréquent à la BnF) : rattaché à l'édition du même nom qui a un auteur en commun
-  const authors = e => new Set(e.rs.flatMap(r => norm(r.auteur).split(' ')).filter(w => w.length >= 3));
+  const authors = e => new Set(e.rs.flatMap(r => norm(r.auteur).split(' ')).filter(w => w.length >= 4));
   for (const e of eds.filter(x => !x.editeur)) {
     const mine = authors(e); if (!mine.size) continue;
     const close = x => x.key === e.key || similar(x.serie, e.serie) || x.key.startsWith(e.key + ' ') || e.key.startsWith(x.key + ' ');
@@ -166,7 +166,7 @@ function renderResults() {
       <span class="ed-s">${esc([what, years, e.kind !== 'Autre' ? e.kind : ''].filter(Boolean).join(' · '))}${asked ? ' · ' + asked : ''}</span></span></button>`;
   }).join('');
   const more = !cur.more && eds.length > LIMIT ? `<button type="button" class="res more-res" data-more>Afficher les ${eds.length - LIMIT} autres éditions</button>` : '';
-  const quota = cur.quota || !googleOk() ? `<p class="res-note">Google Books limite les recherches pour le moment : résultats de la BnF seulement, pendant quelques minutes.</p>` : '';
+  const quota = cur.quota || !googleOk() ? `<p class="res-note">Google Books limite les recherches pour le moment : résultats de la BnF seulement, pendant quelques minutes.${S.gkey ? '' : ' Astuce : une clé Google Books gratuite (Réglages → Collection) évite la plupart de ces limites.'}</p>` : '';
   const empty = !all.length && !pending.size ? `<p class="res-empty muted">${cur.failed ? 'Recherche impossible pour le moment (réseau ?). Réessaie dans un instant.' : 'Vérifie l’orthographe, essaie un seul mot du titre ou le nom de l’auteur, ou crée la fiche à la main.'}</p>` : '';
   $('#res-list').innerHTML = quota + dym + chips + rows + more + empty;
 }
@@ -225,7 +225,7 @@ export async function titleSearch(text) {
   finish([...records.values()]);
   function finish(list) {
     cur.pending.clear();
-    rememberSeries(cur.eds.slice(0, 10).map(e => e.serie));
+    rememberSeries(cur.eds.filter(e => e.tomes.size).slice(0, 5).map(e => e.serie));   // pour les suggestions sous la barre
     if (!cur.eds.some(e => e.score >= 0.75)) { const d = didYouMean(text); if (d && !cur.eds.some(e => norm(e.serie) === norm(d))) cur.dym = d; }
     renderResults();
 

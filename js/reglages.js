@@ -1,6 +1,6 @@
 // Réglages, sauvegarde et import, appli installable
 import {
-  addDoc, arrayRemove, arrayUnion, collection, doc, setDoc, updateDoc, writeBatch
+  addDoc, arrayRemove, arrayUnion, collection, doc, onSnapshot, setDoc, updateDoc, writeBatch
 } from '../firebase.js';
 import { S } from './etat.js';
 import { VERSION, $, DEFAULT_TYPES, esc, norm, store } from './outils.js';
@@ -112,3 +112,14 @@ $('#imp-go').addEventListener('click', async () => {
 /* ================= appli installable ================= */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 $('#st-version').textContent = 'Version de l’appli : ' + VERSION;
+// clé Google Books : collections/{id}/meta/cles, lue à l'ouverture de la collection
+let unsubKeys = null;
+export function watchKeys(id) {
+  unsubKeys && unsubKeys(); S.gkey = '';
+  unsubKeys = onSnapshot(doc(fs, 'collections', id, 'meta', 'cles'), snap => { S.gkey = (snap.exists() && snap.data().googleBooks) || ''; if (!$('#st-gkey').matches(':focus')) $('#st-gkey').value = S.gkey; }, () => {});
+}
+$('#st-gkey-save').addEventListener('click', () => {
+  const v = $('#st-gkey').value.trim();
+  if (v && !/^[A-Za-z0-9_-]{30,60}$/.test(v)) { stNote('Cette clé ne ressemble pas à une clé Google (elle commence en général par « AIza »).'); return; }
+  setDoc(doc(fs, 'collections', S.col.id, 'meta', 'cles'), { googleBooks: v }).then(() => stNote(v ? 'Clé Google Books enregistrée.' : 'Clé Google Books retirée.')).catch(e => stNote('Erreur : ' + e.code));
+});

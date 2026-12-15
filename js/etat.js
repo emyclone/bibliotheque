@@ -11,5 +11,6 @@ export const S = {
   lot: [],                                   // livres scannés en attente
   form: { mode: 'new', id: null, lid: null }, // fiche ouverte
   view: {},                                  // réglages d'affichage
-  previewG: null,                            // série affichée en aperçu (pas encore dans la collection)
+  previewG: null,
+  gkey: '',                                  // clé Google Books facultative (Réglages)                            // série affichée en aperçu (pas encore dans la collection)
 };

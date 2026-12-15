@@ -8,7 +8,7 @@ import { $, baseName, DEFAULT_TYPES, DEFAULT_VERSIONS, fuzzyScore, pubCompatible
 import { render, renderTypes } from './liste.js';
 import { applyTheme, refreshIcon, watchIcon } from './apparence.js';
 import { lookupLot, refreshDuplicates, renderLot } from './scan.js';
-import { renderSettings, renderView } from './reglages.js';
+import { renderSettings, renderView, watchKeys } from './reglages.js';
 
 /* ================= Firebase ================= */
 if (!firebaseConfig || !firebaseConfig.apiKey || firebaseConfig.apiKey.startsWith('COLLE')) {
@@ -58,7 +58,7 @@ onAuthStateChanged(auth, user => {
 export function selectCollection(c) {
   const changed = !S.col || S.col.id !== c.id;
   S.col = c;
-  if (changed) watchIcon(c.id);
+  if (changed) { watchIcon(c.id); watchKeys(c.id); }
   store.set('col-' + S.me.uid, c.id);
   show('#app');
   $('#col-name').textContent = c.nom || 'Ma bibliothèque';
@@ -170,8 +170,8 @@ function buildGroups() {
 }
 
 /* ================= séries connues, recherche d'une série, doublons ================= */
-export const knownSeries = () => [...new Set([...groups().map(g => g.serie), ...[...S.cats.values()].map(c => c.serie), ...store.get('known', [])].filter(Boolean))];
-export function rememberSeries(names) { const k = store.get('known', []); for (const n of names) if (n && !k.some(x => norm(x) === norm(n))) k.unshift(n); store.set('known', k.slice(0, 400)); }
+export const knownSeries = () => [...new Set([...groups().map(g => g.serie), ...[...S.cats.values()].map(c => c.serie), ...store.get('known2', [])].filter(Boolean))];
+export function rememberSeries(names) { const k = store.get('known2', []); for (const n of names) if (n && !k.some(x => norm(x) === norm(n))) k.unshift(n); store.set('known2', k.slice(0, 400)); }
 export function didYouMean(text) {
   let best = null, bs = 0;
   for (const n of knownSeries()) { if (norm(n) === norm(text)) return null; const sc = fuzzyScore(text, n); if (sc > bs) { bs = sc; best = n; } }
