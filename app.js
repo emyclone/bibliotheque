@@ -88,6 +88,7 @@ function selectCollection(c) {
   store.set('col-' + me.uid, c.id);
   show('#app');
   $('#col-name').textContent = c.nom || 'Ma bibliothèque';
+  applyIcon(c.icone || null, c.nom); store.set('icone', { cfg: c.icone || null, nom: c.nom });
   if (!types().includes(filterType) && filterType !== 'Tous') filterType = 'Tous';
   renderTypes(); renderSettings();
   if (changed) {
@@ -290,6 +291,12 @@ function renderTypes() {
   $('#types').innerHTML = list.map(t => `<button type="button" class="chip" data-type="${esc(t)}" aria-pressed="${t === filterType}">${esc(t)}</button>`).join('');
   $('#f-type').innerHTML = [...new Set([...types(), ...present])].filter(Boolean).map(t => `<option>${esc(t)}</option>`).join('');
 }
+function verChip(it) {
+  const v = it.version || 'Normale';
+  const bits = [v, it.retire ? it.retire : (V('S_price') && view.cvsize !== 's' ? euro(it.prix) : '')].filter(Boolean);
+  const tip = [v, euro(it.prix), it.retire, it.prete ? 'Prêté' + (it.pretA ? ' à ' + it.pretA : '') : '', it.lu ? 'Lu' : ''].filter(Boolean).join(' · ');
+  return `<button type="button" class="vs${isSpecial(v) ? ' special' : ''}${it.retire ? ' ret' : ''}${it.prete ? ' loan' : ''}" data-id="${esc(it.id)}" title="${esc(tip + ' — ouvrir la fiche')}">${esc(bits.join(' '))}</button>`;
+}
 function verBtn(it) {
   const v = it.version || 'Normale';
   const tags = [it.retire || '', it.prete ? 'Prêté' + (it.pretA ? ' à ' + it.pretA : '') : '', it.lu && !it.retire ? 'Lu' : ''].filter(Boolean);
@@ -323,6 +330,7 @@ function render() {
   if (!shown.length) { $('#list').innerHTML = `<div class="empty"><p>Aucune série de ta collection ne correspond à « ${esc(search)} ».${$('#results').hidden ? ' Appuie sur Entrée pour chercher dans les bases de livres.' : ''}</p></div>`; return; }
 
   $('#list').classList.toggle('nocv', !V('L_cover'));
+  setCvClass($('#list'));
   $('#list').innerHTML = shown.map(g => {
     const nb = [...g.tomes.keys()].filter(k => k !== null).length + (g.tomes.has(null) ? 1 : 0);
     const count = g.cat?.tomes?.length && g.total ? `${nb} / ${g.total} tomes` : `${nb} tome${nb > 1 ? 's' : ''}`;
@@ -339,6 +347,75 @@ function render() {
     </a></article>`;
   }).join('');
 }
+
+/* ================= taille des couvertures ================= */
+function setCvClass(el) { el.classList.remove('cv-s', 'cv-m', 'cv-l'); el.classList.add('cv-' + (view.cvsize || 'm')); }
+$('#cvsize').addEventListener('click', e => { const b = e.target.closest('[data-cvs]'); if (!b) return; view = { ...view, cvsize: b.dataset.cvs }; saveView(); renderView(); });
+
+/* ================= icône de l'appli ================= */
+const IC_COLORS = ['#d4213a', '#151515', '#1d4ed8', '#0f766e', '#7c3aed', '#c2410c', '#be185d', '#4d7c0f'];
+const IC_DEFAULT = { mode: 'texte', texte: '本', fond: '#d4213a' };
+let icKey = '';
+const loadImg = src => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; });
+async function drawIcon(cfg, size, round = false) {
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const x = c.getContext('2d');
+  if (round) { const r = size * 0.18; x.beginPath(); x.moveTo(r, 0); x.arcTo(size, 0, size, size, r); x.arcTo(size, size, 0, size, r); x.arcTo(0, size, 0, 0, r); x.arcTo(0, 0, size, 0, r); x.closePath(); x.clip(); }
+  if (cfg.mode === 'image' && cfg.img) {
+    const im = await loadImg(cfg.img); x.drawImage(im, 0, 0, size, size);
+  } else {
+    x.fillStyle = cfg.fond || IC_DEFAULT.fond; x.fillRect(0, 0, size, size);
+    const t = (cfg.texte || IC_DEFAULT.texte).slice(0, 2);
+    try { await document.fonts.load(`400 ${size}px "Dela Gothic One"`, t); } catch {}
+    x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.font = `400 ${Math.round(size * ([...t].length > 1 ? 0.36 : 0.5))}px "Dela Gothic One", "Zen Kaku Gothic New", system-ui, sans-serif`;
+    x.fillText(t, size / 2, size * 0.53);
+  }
+  return c.toDataURL('image/png');
+}
+function paintHanko(el, cfg) {
+  if (cfg.mode === 'image' && cfg.img) { el.innerHTML = ''; const i = document.createElement('img'); i.src = cfg.img; i.alt = ''; el.appendChild(i); el.style.background = 'transparent'; }
+  else { el.textContent = (cfg.texte || IC_DEFAULT.texte).slice(0, 2); el.style.background = cfg.fond || IC_DEFAULT.fond; el.classList.toggle('two', [...(cfg.texte || '')].length > 1); }
+}
+async function applyIcon(cfg, nom) {
+  const key = JSON.stringify([cfg, nom]);
+  if (key === icKey) return; icKey = key;
+  const c = cfg || IC_DEFAULT;
+  for (const h of document.querySelectorAll('.hanko')) paintHanko(h, c);
+  if (!cfg) { $('#fav').href = 'icon-192.png'; $('#apple').href = 'icon-192.png'; $('#manifest').href = 'manifest.webmanifest'; return; }
+  try {
+    const [d64, d180, d192, d512] = await Promise.all([drawIcon(c, 64, true), drawIcon(c, 180), drawIcon(c, 192), drawIcon(c, 512)]);
+    $('#fav').href = d64; $('#apple').href = d180;
+    const base = new URL('./', location.href).href;
+    const m = { name: nom || 'Ma bibliothèque', short_name: (nom || 'Bibliothèque').slice(0, 12), start_url: base, scope: base, display: 'standalone', background_color: '#151515', theme_color: '#151515', lang: 'fr',
+      icons: [{ src: d192, sizes: '192x192', type: 'image/png', purpose: 'any' }, { src: d512, sizes: '512x512', type: 'image/png', purpose: 'any' }, { src: d512, sizes: '512x512', type: 'image/png', purpose: 'maskable' }] };
+    $('#manifest').href = URL.createObjectURL(new Blob([JSON.stringify(m)], { type: 'application/manifest+json' }));
+  } catch {}
+}
+// icône de la dernière visite, affichée dès l'ouverture (avant la connexion)
+{ const last = store.get('icone', null); if (last) applyIcon(last.cfg, last.nom); }
+function renderIconSettings() {
+  const c = col?.icone || IC_DEFAULT;
+  paintHanko($('#ic-prev'), c);
+  $('#ic-txt').value = c.mode === 'texte' ? (c.texte || '') : '';
+  $('#ic-cols').innerHTML = IC_COLORS.map(k => `<button type="button" class="sw" data-col="${k}" style="background:${k}" aria-label="Couleur ${k}" aria-pressed="${c.mode === 'texte' && (c.fond || IC_DEFAULT.fond) === k}"></button>`).join('');
+}
+function saveIcon(cfg) { updateDoc(colRef(), { icone: cfg }).then(() => stNote(cfg ? 'Icône mise à jour.' : 'Icône par défaut remise.')).catch(e => stNote('Erreur : ' + e.code)); }
+$('#ic-txt').addEventListener('change', () => { const t = $('#ic-txt').value.trim(); const c = col?.icone?.mode === 'texte' ? col.icone : IC_DEFAULT; saveIcon({ mode: 'texte', texte: t || IC_DEFAULT.texte, fond: c.fond || IC_DEFAULT.fond }); });
+$('#ic-cols').addEventListener('click', e => { const b = e.target.closest('[data-col]'); if (!b) return; const c = col?.icone?.mode === 'texte' ? col.icone : IC_DEFAULT; saveIcon({ mode: 'texte', texte: $('#ic-txt').value.trim() || c.texte || IC_DEFAULT.texte, fond: b.dataset.col }); });
+$('#ic-img-btn').addEventListener('click', () => $('#ic-file').click());
+$('#ic-file').addEventListener('change', async () => {
+  const f = $('#ic-file').files[0]; $('#ic-file').value = ''; if (!f) return;
+  try {
+    const bmp = await createImageBitmap(f);
+    const side = Math.min(bmp.width, bmp.height), c = document.createElement('canvas'); c.width = c.height = 512;
+    c.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 512, 512);
+    let q = 0.85, data = c.toDataURL('image/jpeg', q);
+    while (data.length > 400000 && q > 0.4) { q -= 0.15; data = c.toDataURL('image/jpeg', q); }
+    saveIcon({ mode: 'image', img: data });
+  } catch { stNote('Impossible de lire cette image.'); }
+});
+$('#ic-reset').addEventListener('click', () => saveIcon(null));
 
 /* ================= tri et filtre de la liste ================= */
 const SORTS = {
@@ -402,6 +479,8 @@ function renderSerie() {
   if (g.tomes.has(null)) list.push(null);
   if (!V('S_unowned') && !isPrev) list = list.filter(t => g.tomes.has(t) || (V('S_retired') && g.rtomes?.has(t)));
   $('#sv-grid').classList.toggle('nocv', !V('S_cover'));
+  setCvClass($('#sv-grid'));
+  for (const b of document.querySelectorAll('#cvsize [data-cvs]')) b.setAttribute('aria-pressed', String(b.dataset.cvs === (view.cvsize || 'm')));
   const owned = [...g.tomes.keys()].length;
   $('#sv-title').textContent = g.serie;
   $('#sv-who').textContent = [g.type, g.auteur, g.editeur].filter(Boolean).join(' · ');
@@ -436,21 +515,20 @@ function renderSerie() {
     const srcs = own ? own.flatMap(it => itemCover(it, g)) : [...eanCovers(c?.ean), c?.couv, ...ret.flatMap(it => itemCover(it, g))];
     const titre = V('S_title') ? (own ? own.find(i => i.titre)?.titre : c?.titre) || '' : '';
     const info = [titre, V('S_price') && !own && c?.prix ? euro(c.prix) : ''].filter(Boolean).join(' · ');
-    const autres = V('S_autres') && c?.autres?.length ? `<small class="muted">Existe aussi : ${esc(c.autres.join(', '))}</small>` : '';
+    const autres = V('S_autres') && c?.autres?.length ? 'Existe aussi : ' + c.autres.join(', ') : '';
     const vs = own ? own.slice().sort((a, b) => (isSpecial(a.version) ? 1 : 0) - (isSpecial(b.version) ? 1 : 0)) : [];
     const allLu = own && own.every(i => i.lu);
-    const chips = [...vs, ...ret].map(verBtn).join('') + (own ? `<button type="button" class="v plus" data-add="${esc(g.key)}" data-tome="${t ?? ''}" aria-label="Ajouter une autre version de ce tome">+ Version</button>` : '');
-    const action = own ? (V('S_lu') ? `<button type="button" class="lu-t${allLu ? ' on' : ''}" data-lu="${t ?? ''}" aria-pressed="${allLu}">${allLu ? '✓ Lu' : 'Marquer lu'}</button>` : '')
-                       : (t === null ? '' : `<button type="button" class="have" data-have="${t}">${ret.length ? 'Je l’ai de nouveau' : 'Je l\'ai'}</button>`);
+    const luBtn = own && V('S_lu') ? `<button type="button" class="${V('S_cover') ? 'tc-lu' : 'vs lu'}${allLu ? ' on' : ''}" data-lu="${t ?? ''}" aria-pressed="${allLu}" title="${allLu ? 'Lu — cliquer pour marquer comme non lu' : 'Non lu — cliquer pour marquer comme lu'}">${allLu ? '✓ Lu' : 'Non lu'}</button>` : '';
+    const loans = (own || []).filter(i => i.prete).map(i => 'Prêté' + (i.pretA ? ' à ' + i.pretA : ''));
+    const row = [...vs, ...ret].map(verChip).join('') + (V('S_cover') ? '' : luBtn)
+      + (!own && t !== null ? `<button type="button" class="have" data-have="${t}">${ret.length ? 'Je l’ai de nouveau' : 'Je l\'ai'}</button>` : '');
     const openLbl = own ? `Ouvrir la fiche du ${label}` : ret.length ? `Ouvrir la fiche du ${label} (retiré)` : `Ajouter le ${label}`;
+    const full = [label, titre, autres].filter(Boolean).join(' — ');
     return `<div class="tc${own ? ' own' : ''}">
-      <button type="button" class="tc-open" data-open="${t ?? ''}" aria-label="${esc(openLbl)}">
-      ${V('S_cover') ? coverHtml(srcs, label) : ''}
-      <span class="tc-n"><b>${esc(label)}</b>${own ? '<span class="ok-badge">✓ Possédé</span>' : ''}</span>
-      <span class="tc-i">${info ? `<small class="muted">${esc(info)}</small>` : ''}${autres}</span>
-      </button>
-      ${chips ? `<div class="vers">${chips}</div>` : ''}
-      <div class="tc-a">${action}</div>
+      ${V('S_cover') ? `<div class="tc-cvw"><button type="button" class="tc-open" data-open="${t ?? ''}" aria-label="${esc(openLbl)}" title="${esc(full)}">${coverHtml(srcs, label)}<span class="tc-num">${esc(label)}</span>${own ? '<span class="tc-ok" aria-hidden="true">✓</span>' : ''}</button>${luBtn}</div>`
+                     : `<button type="button" class="tc-open tc-n" data-open="${t ?? ''}" aria-label="${esc(openLbl)}"><b>${esc(label)}</b>${own ? '<span class="tc-ok inl" aria-hidden="true">✓</span>' : ''}</button>`}
+      ${info || autres || loans.length ? `<button type="button" class="tc-open tc-t" data-open="${t ?? ''}" tabindex="-1" title="${esc(full)}">${loans.length ? `<span class="loan-t">${esc(loans.join(', '))}</span>${info || autres ? ' · ' : ''}` : ''}${esc(info)}${info && autres ? '<br>' : ''}${autres ? `<em>${esc(autres)}</em>` : ''}</button>` : ''}
+      ${row ? `<div class="tc-row">${row}</div>` : ''}
     </div>`;
   }).join('') || `<p class="muted">Aucun tome à afficher avec tes réglages d'affichage (Réglages → Affichage).</p>`;
   if (!isPrev && !g.cat && navigator.onLine && !fetching.has(g.slug) && !justCreated.has(g.slug)) fetchCatalogue(g);
@@ -939,6 +1017,7 @@ function openForm(o = {}, ctx = { mode: 'new' }, note = '') {
   $('#f-nav').hidden = !cur || sib.length < 2;
   $('#f-prev').disabled = idx <= 0; $('#f-next').disabled = idx < 0 || idx >= sib.length - 1;
   $('#f-pos').textContent = cur ? `${idx + 1} / ${sib.length}` : '';
+  $('#f-addver').hidden = form.mode !== 'edit';
   form.sig = formSig();
   if (!$('#dlg').open) $('#dlg').showModal();
   setTimeout(() => $(form.mode === 'edit' ? '#f-version' : (o.serie ? '#f-tome' : '#f-serie')).focus(), 30);
@@ -998,6 +1077,15 @@ function formNav(dir) {
   openForm(next, { mode: 'edit', id: next.id }, msg ? msg.trim() : '');
 }
 $('#f-prev').addEventListener('click', () => formNav(-1));
+$('#f-addver').addEventListener('click', () => {
+  const cur = items.find(i => i.id === form.id); if (!cur) return;
+  if (formSig() !== form.sig && !saveForm()) return;
+  const g = findGroup(cur.serie);
+  const c = (g?.cat?.tomes || []).find(x => x.t === cur.tome);
+  openForm({ serie: cur.serie, tome: cur.tome, auteur: cur.auteur, editeur: cur.editeur, type: cur.type, titre: cur.titre, version: '' }, { mode: 'new' },
+    `Nouvelle version du T${cur.tome ?? '—'} : choisis-la (Collector, Relié…), puis renseigne son prix et son code EAN.` + (c?.autres?.length ? ' Connues : ' + c.autres.join(', ') + '.' : ''));
+  setTimeout(() => $('#f-version').focus(), 40);
+});
 $('#f-next').addEventListener('click', () => formNav(1));
 let delArm = null;
 $('#f-del').addEventListener('click', async () => {
@@ -1201,6 +1289,7 @@ $('#cam-close').addEventListener('click', closeCam);
 /* ================= réglages ================= */
 function renderSettings() {
   if (!col) return;
+  renderIconSettings();
   $('#st-name').value = col.nom || '';
   $('#st-members').innerHTML = (col.members || []).map(m => `<span class="pill">${esc(m)}${m !== me.email.toLowerCase() ? `<button type="button" data-unmail="${esc(m)}" aria-label="Retirer ${esc(m)}">×</button>` : ' (toi)'}</span>`).join('');
   $('#st-versions').innerHTML = versions().map(v => `<span class="pill">${esc(v)}<button type="button" data-unver="${esc(v)}" aria-label="Retirer la version ${esc(v)}">×</button></span>`).join('');
@@ -1217,7 +1306,8 @@ function showTab(name) {
 document.querySelector('#settings .tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
 function renderView() {
   if (!$('#st-view')) return;
-  $('#st-view').innerHTML = VIEW_OPTS.map(([title, opts]) => `<div class="sec"><h3>${esc(title)}</h3><div class="optgrid">${opts.map(([k, l]) => `<label class="ck"><input type="checkbox" data-view="${k}" ${V(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div></div>`).join('');
+  const sz = view.cvsize || 'm';
+  $('#st-view').innerHTML = `<div class="sec"><h3>Taille des couvertures</h3><div class="seg" role="radiogroup" aria-label="Taille des couvertures">${[['s', 'Petites'], ['m', 'Moyennes'], ['l', 'Grandes']].map(([k, l]) => `<label class="segi"><input type="radio" name="cvsz" value="${k}" ${k === sz ? 'checked' : ''}> ${l}</label>`).join('')}</div></div>` + VIEW_OPTS.map(([title, opts]) => `<div class="sec"><h3>${esc(title)}</h3><div class="optgrid">${opts.map(([k, l]) => `<label class="ck"><input type="checkbox" data-view="${k}" ${V(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div></div>`).join('');
 }
 let viewT = null;
 function saveView() {
@@ -1226,7 +1316,7 @@ function saveView() {
   clearTimeout(viewT);
   viewT = setTimeout(() => setDoc(doc(fs, 'collections', col.id, 'prefs', me.uid), { view, maj: Date.now() }).catch(() => stNote('Réglage gardé sur cet appareil seulement (enregistrement en ligne impossible).')), 600);
 }
-$('#st-view').addEventListener('change', e => { const c = e.target.closest('[data-view]'); if (!c) return; view = { ...view, [c.dataset.view]: c.checked }; saveView(); });
+$('#st-view').addEventListener('change', e => { if (e.target.name === 'cvsz') { view = { ...view, cvsize: e.target.value }; saveView(); return; } const c = e.target.closest('[data-view]'); if (!c) return; view = { ...view, [c.dataset.view]: c.checked }; saveView(); });
 $('#st-view-reset').addEventListener('click', () => { view = {}; renderView(); saveView(); stNote('Toutes les informations sont de nouveau affichées.'); });
 $('#set-btn').addEventListener('click', () => { renderSettings(); renderView(); showTab(store.get('st-tab', 'col')); $('#settings').showModal(); });
 $('#st-close').addEventListener('click', () => $('#settings').close());
