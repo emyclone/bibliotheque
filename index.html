@@ -65,7 +65,7 @@
       <button type="button" class="btn main" id="cam-btn" aria-label="Scanner avec la caméra"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3M7 8v8M10 8v8M13 8v8M16 8v8"/></svg><span class="lbl">Scanner</span></button>
       <button type="button" class="btn" id="new-btn" aria-label="Ajouter un livre à la main"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg><span class="lbl">À la main</span></button>
     </form>
-    <p class="hint">Scannette : clique dans la barre et scanne tes livres à la suite. Titre : tape-le puis Entrée pour chercher.</p>
+    <p class="hint">Scannette : clique dans la barre et scanne tes livres à la suite. Titre ou auteur : la recherche se lance pendant que tu tapes.</p>
     <div class="toast" id="toast" hidden><span id="toast-t"></span><button type="button" class="toast-x" id="toast-x" aria-label="Fermer le message">×</button></div>
     <div class="chips" id="types" role="group" aria-label="Filtrer par type"></div>
   </div>
@@ -124,12 +124,13 @@
       <button class="btn ghost sv-ps" id="sv-prev-s" type="button" hidden>‹ <span></span></button><button class="btn ghost sv-ps" id="sv-next-s" type="button" hidden><span></span> ›</button>
       <div class="sv-more" id="sv-more">
         <button class="x more-btn" id="sv-more-btn" type="button" aria-expanded="false" aria-label="Plus d'actions sur la série">⋯</button>
-        <div class="more-p"><button class="btn ghost" id="sv-refresh" type="button">Actualiser la liste des tomes</button><button class="btn" id="sv-edit" type="button">Modifier la série</button></div>
+        <div class="more-p"><button class="btn ghost" id="sv-refresh" type="button">Actualiser la liste des tomes</button><button class="btn" id="sv-edit" type="button">Modifier la série</button><button class="btn ghost" id="sv-other" type="button">Chercher d’autres éditions</button></div>
       </div>
     </div>
     <h2 id="sv-title"></h2>
     <p class="muted" id="sv-who"></p>
     <p id="sv-stats"></p>
+    <p class="note" id="sv-hom" hidden></p>
     <div class="sv-prevbar" id="sv-prev" hidden><button class="btn" id="sv-follow" type="button">Ajouter la série (sans tome)</button><button class="btn main" id="sv-all" type="button">Ajouter toute la série</button><label id="sv-type-l" class="sv-typel">Type <select id="sv-type"></select></label></div>
     <p id="sv-status-w"><span id="sv-status"></span> <button type="button" class="qm" id="sv-help" aria-expanded="false" aria-label="Plus d'explications sur la liste des tomes">?</button></p>
     <p id="sv-help-t" hidden>La liste des tomes vient de la BnF et de Google Books. Elle peut être incomplète ou se tromper d'édition : pour être sûr d'un tome, scanne son code-barres.</p>
@@ -158,7 +159,7 @@
     </div>
     <div id="ach-miss" hidden>
       <div class="listbar" style="margin:14px 0 6px"><label class="sortl"><span class="lbl">Trier par</span> <select id="ach-sort" aria-label="Trier les séries"><option value="nb">Plus de manquants</option><option value="az">Nom (A → Z)</option><option value="cout">Coût estimé</option></select></label>
-        <label class="ck" style="display:flex;gap:8px;align-items:center;font-size:15px;min-height:42px"><input type="checkbox" id="ach-suiv" style="width:20px;height:20px;accent-color:var(--red)"> Séries suivies</label></div>
+        <label class="ck" style="display:flex;gap:8px;align-items:center;font-size:15px;min-height:42px"><input type="checkbox" id="ach-suiv" style="width:20px;height:20px;accent-color:var(--red)"> Inclure les séries sans tome</label></div>
       <p class="hintline">Touche un numéro de tome quand tu l'as acheté pour l'ajouter à ta collection. La croix × retire une série de cette liste (sans rien supprimer).</p>
       <div id="ach-miss-list"></div>
       <p class="hintline" id="ach-hidden" style="margin-top:12px"></p>
@@ -236,6 +237,13 @@
 <datalist id="dl-version"></datalist>
 
 <!-- Modifier une série -->
+<dialog id="ed-dlg" aria-labelledby="ed-h">
+  <div class="dlg">
+    <div class="dlg-h"><h2 id="ed-h">Même série ?</h2></div>
+    <p id="ed-txt"></p>
+    <div class="ed-acts"><button type="button" class="btn" id="ed-same">Même série</button><button type="button" class="btn main" id="ed-other">Autre édition</button><button type="button" class="btn ghost" id="ed-cancel">Annuler</button></div>
+  </div>
+</dialog>
 <dialog id="serie-dlg">
   <form class="dlg" id="sr-form" method="dialog">
     <div class="dlg-h"><h2>Modifier la série</h2><button class="x" type="button" data-close aria-label="Fermer">×</button></div>
@@ -332,6 +340,6 @@
   </div>
 </dialog>
 
-<script type="module" src="app.js"></script>
+<script type="module" src="js/main.js"></script>
 </body>
 </html>

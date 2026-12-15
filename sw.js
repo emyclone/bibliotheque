@@ -1,6 +1,6 @@
 // Garde l'appli disponible hors ligne (fichiers du site uniquement)
-const CACHE = 'biblio-v3';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'firebase.js', 'firebase-config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'biblio-v5';
+const FILES = ['./', 'index.html', 'style.css', 'js/accueil.js', 'js/achats.js', 'js/apparence.js', 'js/bases.js', 'js/catalogue.js', 'js/couvertures.js', 'js/donnees.js', 'js/editions.js', 'js/etat.js', 'js/fiche.js', 'js/liste.js', 'js/main.js', 'js/outils.js', 'js/recherche.js', 'js/reglages.js', 'js/scan.js', 'js/serie.js', 'js/stats.js', 'firebase.js', 'firebase-config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

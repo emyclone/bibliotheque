@@ -1,0 +1,120 @@
+// Recherche dans les bases de livres : BnF, Google Books, Open Library
+import { norm, num, store } from './outils.js';
+import { findEdition, types } from './donnees.js';
+
+/* ================= recherche dans les bases de livres ================= */
+export const MANGA_PUB = /kmics|kbooks|delitoon|webtoon factory|ki-?oon|kana|pika|kurokawa|tonkam|kaz[eé]|crunchyroll|akata|doki|mangetsu|meian|nobi|komikku|vega|delcourt.?tonkam|panini manga|soleil manga|glénat manga|glenat manga|ototo|black box|naban|h2t|taifu|kotoji|noeve|michel lafon manga|casterman.?sakka|sakka|isan manga|ankama manga|hachette manga|mana books/i;
+// éditeurs typiques, pour deviner le type d'une édition trouvée (pastilles de la recherche)
+export const BD_PUB = /dargaud|dupuis|casterman|lombard|soleil|bamboo|delcourt|gl[eé]nat|futuropolis|rue de s[eè]vres|humano[iï]des|vents d.ouest|grand angle|kennes|steinkis|sarbacane|fluide glacial|marsu|drakoo|le lombard|dupuis/i;
+export const COMICS_PUB = /urban comics|panini comics|marvel|dc comics|image comics|delcourt comics|hicomics|komics initiative|404 comics|bliss comics|vestron/i;
+export const JEU_PUB = /black book|arkhane|7e cercle|septi[eè]me cercle|john doe|xii singes|agate|chaosium|wizards of the coast|asmodee|lizard|edge entertainment|jeux? de r[oô]le/i;
+function guessVersion(t) {
+  const s = norm(t);
+  if (/collector/.test(s)) return 'Collector';
+  if (/edition limitee|tirage limite|limited/.test(s)) return 'Limité';
+  if (/integrale/.test(s)) return 'Intégrale';
+  if (/coffret/.test(s)) return 'Coffret';
+  if (/perfect/.test(s)) return 'Perfect Edition';
+  if (/deluxe/.test(s)) return 'Deluxe';
+  return '';
+}
+function roman(r) { const v = { i: 1, v: 5, x: 10, l: 50, c: 100 }; let n = 0; r = r.toLowerCase(); for (let i = 0; i < r.length; i++) { const a = v[r[i]], b = v[r[i + 1]] || 0; n += a < b ? -a : a; } return n; }
+function parseTitle(t) {
+  t = String(t || '').trim();
+  let m = t.match(/^(.*?)[\s,.:;–—-]*\b(?:t(?:ome)?|vol(?:ume)?|n°|no|#)\.?\s*0*(\d+(?:[.,]\d)?|[ivxlc]{1,6})\b\s*[:.\-–—]?\s*(.*)$/i);
+  if (m && m[1].trim()) return { serie: m[1].trim(), tome: /^\d/.test(m[2]) ? num(m[2]) : roman(m[2]), titre: m[3].trim() };
+  m = t.match(/^(.*\D)\s+0*(\d{1,3})$/);
+  if (m) return { serie: m[1].replace(/[\s,.:;–—-]+$/, '').trim(), tome: num(m[2]), titre: '' };
+  return { serie: t, tome: null, titre: '' };
+}
+const cleanVersion = s => String(s || '').replace(/\b(collector|[ée]dition limit[ée]e|coffret|int[ée]grale|deluxe|perfect edition)\b/ig, '').replace(/[\s(),.:;–—-]+$/, '').replace(/\(\s*\)/g, '').trim();
+async function getJSON(url, ms = 8000) { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); } finally { clearTimeout(t); } }
+async function getText(url, ms = 8000) { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); try { const r = await fetch(url, { signal: c.signal }); if (!r.ok) throw new Error(r.status); return await r.text(); } finally { clearTimeout(t); } }
+
+// BnF (catalogue général, format Unimarc)
+function parseBnfRecord(rec) {
+  const df = tag => [...rec.getElementsByTagNameNS('*', 'datafield')].filter(d => d.getAttribute('tag') === tag);
+  const sf = (d, code) => { if (!d) return ''; const s = [...d.getElementsByTagNameNS('*', 'subfield')].find(x => x.getAttribute('code') === code); return s ? s.textContent.trim() : ''; };
+  const f200 = df('200')[0], f461 = df('461')[0], f225 = df('225')[0];
+  const out = { src: 'BnF' };
+  const titre200 = sf(f200, 'a');
+  const part = sf(f200, 'h'), partTitle = sf(f200, 'i');
+  if (f461 && sf(f461, 't')) { out.serie = sf(f461, 't'); out.tome = num((sf(f461, 'v').match(/\d+(?:[.,]\d)?/) || [])[0]); out.titre = titre200 !== out.serie ? titre200 : partTitle; }
+  else if (part) {
+    out.serie = titre200; out.titre = partTitle;
+    const pn = part.match(/\d+(?:[.,]\d)?/); out.tome = pn ? num(pn[0]) : (/\b([ivxlc]{1,6})\b/i.test(part) ? roman(part.match(/\b([ivxlc]{1,6})\b/i)[1]) : null);
+    const e = sf(f200, 'e'); if (e && e.length < 40 && !/\d/.test(e)) out.serieAlt = titre200 + ' : ' + e;
+  }
+  else if (f225 && sf(f225, 'v') && /\d/.test(sf(f225, 'v')) && !titre200) { out.serie = sf(f225, 'a'); out.tome = num((sf(f225, 'v').match(/\d+/) || [])[0]); }
+  else Object.assign(out, parseTitle(titre200));
+  out.version = guessVersion([titre200, sf(f200, 'e'), sf(df('010')[0], 'b')].join(' '));
+  out._full = [titre200, sf(f200, 'e'), partTitle, sf(f225, 'a')].join(' ');
+  const authors = ['700', '701', '702'].flatMap(df).slice(0, 3).map(d => [sf(d, 'b'), sf(d, 'a')].filter(Boolean).join(' ')).filter(Boolean);
+  out.auteur = authors.join(', ');
+  out.editeur = sf(df('214')[0], 'c') || sf(df('210')[0], 'c');
+  const price = sf(df('010')[0], 'd');
+  const pm = price.match(/(\d+(?:[.,]\d{1,2})?)\s*(?:EUR|€)/i);
+  out.prix = pm ? num(pm[1]) : null;
+  out.sortie = ((sf(df('214')[0], 'd') || sf(df('210')[0], 'd')).match(/\d{4}/) || [''])[0];
+  out.ean = (sf(df('073')[0], 'a') || sf(df('010')[0], 'a')).replace(/\D/g, '');
+  out.serie = cleanVersion((out.serie || '').replace(/\s*\[[^\]]*\]\s*/g, ' ').trim());
+  return out;
+}
+export async function bnf(cql, max = 5, start = 1) {
+  const url = 'https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&recordSchema=unimarcXchange&maximumRecords=' + max + '&startRecord=' + start + '&query=' + encodeURIComponent(cql);
+  const xml = new DOMParser().parseFromString(await getText(url), 'application/xml');
+  return [...xml.getElementsByTagNameNS('*', 'record')].filter(r => r.getElementsByTagNameNS('*', 'datafield').length && !r.getElementsByTagNameNS('*', 'record').length).map(parseBnfRecord);
+}
+// Google Books
+function parseGoogle(v) {
+  const i = v.volumeInfo || {}, s = v.saleInfo || {};
+  const full = [i.title, i.subtitle].filter(Boolean).join(' - ');
+  const p = parseTitle(i.title || '');
+  if (p.tome === null && i.subtitle) { const p2 = parseTitle((i.title || '') + ' ' + i.subtitle); if (p2.tome !== null) Object.assign(p, p2); }
+  const ean = (i.industryIdentifiers || []).find(x => x.type === 'ISBN_13')?.identifier || '';
+  const price = s.listPrice?.currencyCode === 'EUR' ? s.listPrice.amount : (s.retailPrice?.currencyCode === 'EUR' ? s.retailPrice.amount : null);
+  const img = i.imageLinks?.thumbnail || i.imageLinks?.smallThumbnail || '';
+  const couv = img ? img.replace(/^http:/, 'https:').replace(/&edge=curl/, '') : '';
+  return { sortie: i.publishedDate || '', _full: [full, (i.categories || []).join(' ')].join(' '), src: 'Google Books', serie: cleanVersion(p.serie), tome: p.tome, titre: p.titre, auteur: (i.authors || []).join(', '), editeur: i.publisher || '', prix: price ?? null, ean, version: guessVersion(full), couv, _cat: (i.categories || []).join(' ') };
+}
+export async function google(q, max = 10, start = 0) {
+  const d = await getJSON('https://www.googleapis.com/books/v1/volumes?country=FR&printType=books&langRestrict=fr&maxResults=' + max + '&startIndex=' + start + '&q=' + encodeURIComponent(q));
+  return (d.items || []).map(parseGoogle);
+}
+export async function googlePaged(q, pages = 3) { const out = []; for (let p = 0; p < pages; p++) { const r = await google(q, 40, p * 40); out.push(...r); if (r.length < 40) break; } return out; }
+export async function bnfPaged(cql, pages = 2) { const out = []; for (let p = 0; p < pages; p++) { const r = await bnf(cql, 50, 1 + p * 50); out.push(...r); if (r.length < 50) break; } return out; }
+// Open Library
+async function openlib(ean) {
+  const d = await getJSON('https://openlibrary.org/api/books?format=json&jscmd=data&bibkeys=ISBN:' + ean);
+  const b = d['ISBN:' + ean]; if (!b) return null;
+  const p = parseTitle(b.title);
+  return { src: 'Open Library', serie: cleanVersion(p.serie), tome: p.tome, titre: b.subtitle || p.titre, auteur: (b.authors || []).map(a => a.name).join(', '), editeur: (b.publishers || []).map(x => x.name).join(', '), prix: null, ean, version: guessVersion(b.title) };
+}
+export function guessType(r) {
+  const g = findEdition(r.serie, r.editeur).g; if (g?.type) return g.type;
+  if (MANGA_PUB.test(r.editeur || '') && types().includes('Manga')) return 'Manga';
+  if (/juvenile/i.test(r._cat || '') && types().includes('Jeunesse')) return 'Jeunesse';
+  return store.get('last-type', types()[0]);
+}
+export function harmonize(r) {
+  // aligne sur une série déjà présente dans la collection… seulement si c'est la même édition (même éditeur)
+  const { g } = findEdition(r.serie, r.editeur);
+  const o = { ...r };
+  if (g) { o.serie = g.serie; o.auteur = o.auteur || g.auteur; o.editeur = g.editeur || o.editeur; }
+  o.type = guessType(o);
+  delete o._cat; delete o._full;
+  return o;
+}
+export async function lookupEAN(ean) {
+  const merged = {};
+  const sources = [];
+  const fill = r => { if (!r) return; sources.push(r.src); for (const [k, v] of Object.entries(r)) if (k !== 'src' && (merged[k] === undefined || merged[k] === null || merged[k] === '') && v !== '' && v !== null && v !== undefined) merged[k] = v; };
+  const [b, g] = await Promise.allSettled([bnf('bib.isbn all "' + ean + '"', 2), google('isbn:' + ean, 2)]);
+  if (b.status === 'fulfilled') fill(b.value[0]);
+  if (g.status === 'fulfilled') fill(g.value[0]);
+  if (!merged.serie) { try { fill(await openlib(ean)); } catch {} }
+  if (!merged.serie) return null;
+  merged.ean = ean;
+  merged.src = sources.join(' + ');
+  return harmonize(merged);
+}

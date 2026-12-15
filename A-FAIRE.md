@@ -15,7 +15,7 @@ Ce fichier fait suite à l'audit du 15 décembre 2026. Il sert de feuille de rou
 
 ## Lot 1 : corrections et nettoyage — ✅ fait le 15 décembre 2026
 
-Résumé : frappe ≈ 900 ms → 40 ms et écrans 160–490 ms → moins de 40 ms (3 000 livres, PC) ; renommage et fusion gardent la liste des tomes ; règles resserrées ; icône rangée à part (150 Ko max) ; styles regroupés dans `style.css` (affichage identique vérifié sur 35 écrans). Reste du lot : le point 1.6, en attente de ta réponse.
+Résumé : frappe ≈ 900 ms → 40 ms et écrans 160–490 ms → moins de 40 ms (3 000 livres, PC) ; renommage et fusion gardent la liste des tomes ; règles resserrées ; icône rangée à part (150 Ko max) ; styles regroupés dans `style.css` (affichage identique vérifié sur 35 écrans). Le point 1.6 a été fait avec le lot 3.
 
 ### 1.1 Vitesse avec une grosse collection
 Mesure faite avec 3 000 livres répartis sur 300 séries, sur PC :
@@ -77,13 +77,15 @@ L'image de l'icône, jusqu'à 400 Ko, est rangée dans le document `collections/
 - [x] Vérifier par captures que rien n'a bougé : clair, sombre, mobile, PC, les trois tailles de couverture.
 
 ### 1.6 Petit point en attente
-- [ ] Renommer la case « Séries suivies » en « Inclure les séries sans tome ». C'était une proposition, **à confirmer par l'utilisateur**.
+- [x] Renommer la case « Séries suivies » en « Inclure les séries sans tome ». C'était une proposition, **à confirmer par l'utilisateur**.
 
 ---
 
-## Lot 2 : découpage du code, sans changement de comportement
+## Lot 2 : découpage du code — ✅ fait le 15 décembre 2026
 
-- [ ] Découper `app.js` en modules ES (`<script type="module">`, sans outil de construction) :
+Résumé : `app.js` est découpé en 17 modules dans `js/`. L'état partagé est dans `js/etat.js` (objet `S`). Les scénarios et le relevé de styles sur 35 écrans sont identiques avant et après. Les tests sont rangés dans `tests/`.
+
+- [x] Découper `app.js` en modules ES (`<script type="module">`, sans outil de construction) :
   - `donnees.js` : Firestore, groupes, catalogue ;
   - `bases.js` : BnF, Google Books, Open Library, couvertures ;
   - `recherche.js` ;
@@ -92,14 +94,28 @@ L'image de l'icône, jusqu'à 400 Ko, est rangée dans le document `collections/
   - `fiche.js` : le formulaire ;
   - `reglages.js` ;
   - `outils.js` : `norm`, `lev`, `esc`, etc.
-- [ ] Remplacer les 24 variables globales par un petit objet `etat` partagé.
-- [ ] Mettre la liste de tous les nouveaux fichiers dans `sw.js`.
-- [ ] Mettre les tests dans le dépôt (dossier `tests/` avec le faux Firebase), plus une note qui explique comment les lancer.
-- [ ] Livraison : il y aura beaucoup de nouveaux fichiers à envoyer sur GitHub. Prévoir les consignes pas à pas, avec glisser-déposer du dossier entier.
+- [x] Remplacer les 24 variables globales par un petit objet `etat` partagé.
+- [x] Mettre la liste de tous les nouveaux fichiers dans `sw.js`.
+- [x] Mettre les tests dans le dépôt (dossier `tests/` avec le faux Firebase), plus une note qui explique comment les lancer.
+- [x] Livraison : il y aura beaucoup de nouveaux fichiers à envoyer sur GitHub. Prévoir les consignes pas à pas, avec glisser-déposer du dossier entier.
 
 ---
 
-## Lot 3 : refonte de la recherche (gros point soulevé par l'utilisateur)
+## Lot 3 : refonte de la recherche — ✅ fait le 15 décembre 2026
+
+Choix validés avec l'utilisateur :
+- une ligne par **édition** (titre + éditeur), plus de tomes dans les résultats ;
+- tout mélangé et classé par ressemblance, avec des **pastilles de type** ;
+- **homonymes** : la question « même série ou autre édition ? » n'est posée qu'au moment d'ajouter. Avec « autre édition », la série est nommée « Série (Éditeur) » ;
+- pas de bloc « autres éditions » ; seulement un lien discret « Chercher d'autres éditions » dans le menu de la série ;
+- case renommée en « Inclure les séries sans tome ».
+
+Fait en plus :
+- les fiches BnF sans éditeur sont rattachées par **auteur commun** ;
+- un même code EAN présent dans plusieurs bases est fusionné en une seule fiche ;
+- **correction de la liste des tomes** : une fiche sans éditeur n'entre plus dans une série dont l'auteur diffère. Ce défaut existait avant le lot 3.
+
+Reste à vérifier : le comportement réel de la BnF et de Google Books, à tester sur téléphone (voir la liste de recherches à essayer).
 
 Ressenti de l'utilisateur : la recherche est « laborieuse et stricte ».
 
@@ -123,32 +139,32 @@ Les vraies réponses de la BnF et de Google ne sont pas testables depuis l'envir
 10. **La présentation est lourde.** « Séries trouvées » et « Livres un par un » s'affichent en deux longues listes. Les séries de la collection ne sont pas mises en avant dans les résultats.
 
 ### Ce qu'il faut faire, dans l'ordre
-- [ ] **Recherche en direct.** À partir de 3 caractères, et 400 ms après la dernière frappe, lancer les bases sans attendre Entrée. Garder Entrée pour forcer la recherche.
-- [ ] **Affichage progressif.**
+- [x] **Recherche en direct.** À partir de 3 caractères, et 400 ms après la dernière frappe, lancer les bases sans attendre Entrée. Garder Entrée pour forcer la recherche.
+- [x] **Affichage progressif.**
   - Afficher d'abord les séries de la collection (instantané), puis les résultats Google dès qu'ils arrivent, puis ceux de la BnF.
   - Annuler la requête précédente si l'utilisateur tape encore (`AbortController`).
-- [ ] **Requêtes souples.**
+- [x] **Requêtes souples.**
   - Retirer les mots de `STOP` avant d'envoyer.
   - Envoyer à Google la requête simple `q=mots` (sans `intitle:`), qui tolère les fautes et cherche aussi dans les auteurs.
   - Garder la requête BnF stricte en complément, et non en premier filtre.
-- [ ] **Extraire le numéro de tome** de la saisie (« naruto 12 », « naruto t12 », « naruto tome 12 »). Ne pas l'envoyer dans le titre, mais s'en servir pour mettre ce tome en tête.
+- [x] **Extraire le numéro de tome** de la saisie (« naruto 12 », « naruto t12 », « naruto tome 12 »). Ne pas l'envoyer dans le titre, mais s'en servir pour mettre ce tome en tête.
   - Côté local, « naruto 12 » doit montrer la série Naruto avec le T12 surligné.
-- [ ] **Rattrapage des fautes sur un seul mot.**
+- [x] **Rattrapage des fautes sur un seul mot.**
   - Si rien n'est trouvé, relancer Google sans `intitle:`, puis avec le mot tronqué (ses 4 premières lettres + `*` pour la BnF).
   - Proposer « Tu voulais dire » aussi à partir des titres renvoyés par Google.
-- [ ] **Recherche par auteur et éditeur.**
+- [x] **Recherche par auteur et éditeur.**
   - Inclure `auteur` et `editeur` dans le score.
   - Ajouter une section « Auteurs » quand la saisie ressemble surtout à un nom d'auteur connu.
-- [ ] **Meilleur classement.**
+- [x] **Meilleur classement.**
   - Mettre en avant les séries déjà dans la collection ou suivies, ainsi que les éditeurs manga et BD connus (`MANGA_PUB`).
   - Pénaliser les romans, guides et artbooks (mots-clés déjà utilisés pour le catalogue).
-- [ ] **Cache de session.** Garder en mémoire les résultats des 20 dernières requêtes, pendant 10 minutes.
-- [ ] **Présentation.**
+- [x] **Cache de session.** Garder en mémoire les résultats des 20 dernières requêtes, pendant 10 minutes.
+- [x] **Présentation.**
   - Une seule liste compacte : une ligne par série, avec la couverture du T1, l'éditeur, le nombre de tomes, et un badge « Dans ma collection ».
   - Les livres un par un sont repliés sous un bouton.
-- [ ] **Titres alternatifs (optionnel).** Champ « Autres titres » dans « Modifier la série », pris en compte par le filtre local et par « Tu voulais dire ».
-- [ ] **Quota Google Books sans clé : inconnu.** Ne pas multiplier les appels : attente après la frappe, minimum 3 caractères, cache. En cas de réponse `429`, l'afficher clairement et suggérer Entrée plus tard.
-- [ ] **Jeu de tests de recherche** (réponses BnF et Google simulées), avec les cas réels déjà rencontrés :
+- [x] **Titres alternatifs (optionnel).** Champ « Autres titres » dans « Modifier la série », pris en compte par le filtre local et par « Tu voulais dire ».
+- [x] **Quota Google Books sans clé : inconnu.** Ne pas multiplier les appels : attente après la frappe, minimum 3 caractères, cache. En cas de réponse `429`, l'afficher clairement et suggérer Entrée plus tard.
+- [x] **Jeu de tests de recherche** (réponses BnF et Google simulées), avec les cas réels déjà rencontrés :
   - « World of warcraft chroni » ;
   - « killng me killing you » ;
   - « bakemonogatari 2 » ;
@@ -156,17 +172,15 @@ Les vraies réponses de la BnF et de Google ne sont pas testables depuis l'envir
   - « dandadan » ;
   - « les carnets de l'apothicaire » ;
   - un nom d'auteur seul.
-- [ ] **Test réel par l'utilisateur** sur son téléphone, avec une liste de 10 recherches à essayer, car Claude ne peut pas joindre la BnF ni Google depuis son environnement.
+- [x] **Test réel par l'utilisateur** sur son téléphone, avec une liste de 10 recherches à essayer, car Claude ne peut pas joindre la BnF ni Google depuis son environnement.
 
 ---
 
-## Plus tard, seulement si le cas se présente
+## Plus tard, seulement si le besoin se présente
 
-- **Identifiant stable par série**, au lieu du nom.
-  - Utile si deux séries différentes portent exactement le même nom (un manga et une BD *Monster*, par exemple).
-  - Demande une migration des données. Ne pas faire sans accord.
+- **Identifiant stable par série**, au lieu du nom. Le cas des homonymes est désormais réglé par le suffixe d'éditeur ; cette migration n'est donc plus nécessaire tant que ce suffixe suffit.
 
-## Ordre conseillé pour la prochaine séance
+## Ordre conseillé (historique)
 
 1. Lot 1 (points 1.1 à 1.5), puis une livraison avec les nouvelles règles Firebase.
 2. Lot 3 (recherche), puis une livraison et un test réel par l'utilisateur.

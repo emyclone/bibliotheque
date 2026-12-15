@@ -9,12 +9,21 @@ service cloud.firestore {
       allow read: if connecte() && mail() in resource.data.members;
       allow create: if connecte() && request.resource.data.owner == request.auth.uid
                     && mail() in request.resource.data.members;
+      // tout membre peut renommer la collection, changer les types, versions et l'icône ;
+      // seule la personne qui l'a créée peut changer la liste des personnes, sans pouvoir s'en retirer elle-même
       allow update: if connecte() && mail() in resource.data.members
-                    && request.resource.data.owner == resource.data.owner;
+                    && request.resource.data.owner == resource.data.owner
+                    && (request.resource.data.members == resource.data.members
+                        || (resource.data.owner == request.auth.uid && mail() in request.resource.data.members));
       allow delete: if connecte() && resource.data.owner == request.auth.uid;
 
+      // réglages d'affichage : chacun ne lit et ne modifie que les siens
+      match /prefs/{uid} {
+        allow read, write: if connecte() && request.auth.uid == uid && membre(cid);
+      }
+      // livres, listes de tomes, icône… : tous les membres
       match /{sousCollection}/{iid} {
-        allow read, write: if connecte() && membre(cid);
+        allow read, write: if connecte() && sousCollection != 'prefs' && membre(cid);
       }
     }
   }

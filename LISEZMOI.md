@@ -15,8 +15,8 @@ Durée : 20 à 30 minutes, une seule fois. Tout est gratuit, sans carte bancaire
    Le site sera visible, mais **pas tes données** : elles restent protégées dans Firebase.
 4. Clique sur **Create repository**.
 5. Sur la page suivante, clique sur le lien **uploading an existing file**.
-6. Décompresse `bibliotheque.zip` sur ton PC, ouvre le dossier, sélectionne **tous les fichiers**
-   et glisse-les dans la page GitHub.
+6. Décompresse `bibliotheque.zip` sur ton PC, ouvre le dossier, sélectionne **tout son contenu**
+   (les fichiers **et** les dossiers `js` et `tests`), puis glisse le tout dans la page GitHub.
 7. En bas, clique sur **Commit changes**.
 
 ## Étape 2 — Activer le site (GitHub Pages)
@@ -89,4 +89,4 @@ Durée : 20 à 30 minutes, une seule fois. Tout est gratuit, sans carte bancaire
   Google et créer **sa** collection. Il ne voit pas la vôtre (et inversement) sauf si vous
   ajoutez son adresse.
 - **Sauvegarde** : Réglages → **Télécharger (CSV)** de temps en temps.
-- **Mettre à jour l'appli** : remplace les fichiers sur GitHub (sauf `firebase-config.js`).
+- **Mettre à jour l'appli** : sur GitHub, **Add file** → **Upload files**, puis glisse tout le contenu du zip (dossiers `js` et `tests` compris) **sauf `firebase-config.js`**, et termine par **Commit changes**.

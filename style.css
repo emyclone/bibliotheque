@@ -399,3 +399,23 @@ dialog::backdrop{background:rgb(0 0 0/.55)}
 .swatches{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .sw{width:34px;height:34px;border-radius:50%;border:3px solid var(--card);box-shadow:0 0 0 1.5px var(--line);cursor:pointer}
 .sw[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
+
+/* ================= résultats de recherche : une ligne par édition ================= */
+.res-wait{font:500 14px system-ui,sans-serif;opacity:.75}
+.res-kinds{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:10px 16px;border-top:1px solid var(--line)}
+.res-kinds::-webkit-scrollbar{display:none}
+.res-kinds .chip{flex:none;white-space:nowrap;min-height:36px}
+.res-kinds .chip span{opacity:.65;font-size:13px;margin-inline-start:2px}
+.ed{display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;align-items:center;width:100%;text-align:start;background:transparent;border:0;border-top:1px solid var(--line);padding:10px 16px;color:inherit}
+.ed:hover{background:var(--hl)}
+.ed-b{display:grid;gap:2px;min-width:0}
+.ed-t{font-weight:700;font-size:17px;overflow-wrap:anywhere}
+.ed-s{font-size:14px;color:var(--mute);overflow-wrap:anywhere}
+.ed-mine{display:inline-block;font-size:12px;font-weight:700;color:var(--ok);border:1.5px solid currentColor;border-radius:4px;padding:0 6px;margin-inline-start:6px;vertical-align:2px}
+.res-t{color:var(--ink);font-weight:700}
+.more-res{font-weight:700;text-align:center}
+.res-empty{padding:12px 16px;margin:0}
+.tc.flash{outline:3px solid var(--red);outline-offset:3px;border-radius:8px}
+.ed-acts{display:grid;gap:10px;margin-top:16px}
+#ed-dlg{width:min(520px,calc(100vw - 20px))}
+#sv-hom .btn{margin-top:8px}
