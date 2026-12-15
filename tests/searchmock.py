@@ -10,7 +10,7 @@ BOOKS = []
 def add(serie, tome, pub_bnf, pub_g, auteurs, ean, an, prix, cat, bnf=True, goo=True, titre_bnf=None, titre_g=None, lang='fre'):
     BOOKS.append(dict(serie=serie, tome=tome, pub_bnf=pub_bnf, pub_g=pub_g, auteurs=auteurs, ean=ean, an=an, prix=prix, cat=cat, bnf=bnf, goo=goo, titre_bnf=titre_bnf, titre_g=titre_g, lang=lang))
 # Léviathan – Deep Water (Kmics) : à la BnF sans éditeur, chez Google avec
-for t in range(1, 8): add('Leviathan', t, '', 'Kmics', ['Gyungtak Lee', 'Miyoung Noh'], f'97824939940{t:02d}'[:13], 2021 + t // 3, 8.5, 'Comics & Graphic Novels', goo=t <= 3, titre_g=f'Léviathan - Deep Water - Tome {t}')
+for t in range(1, 8): add('Leviathan', t, '', 'Leviathan' if t == 2 else ('' if t == 3 else 'Kmics'), ['Gyungtak Lee', 'Miyoung Noh'], f'97824939940{t:02d}'[:13], 2021 + t // 3, 8.5, 'Comics & Graphic Novels', goo=t <= 3, titre_g=f'Léviathan - Deep Water - Tome {t}')
 # Léviathan (Ki-oon, Shiro Kuroi) : à la BnF sans numéro de tome, chez Google avec
 for t in range(1, 4): add('Léviathan', t, 'Ki-oon', 'Ki-oon', ['Shiro Kuroi'], f'979103270{t:04d}', 2022 + t // 2, 7.9, 'Comics & Graphic Novels', bnf=t == 1, titre_bnf='Léviathan', titre_g=f'Léviathan T0{t}')
 # Leviathan (Asuka, 1999)
@@ -68,6 +68,7 @@ def bnf_search(cql):
     return bnf_xml(res)
 
 def google_vol(b):
+    if b['serie'] == 'Leviathan' and b['tome'] == 2 and b['ean'].startswith('978249'): b = {**b, 'an': 1979}
     title = b['titre_g'] or (f"{b['serie']} - Tome {b['tome']}" if b['tome'] else b['serie'])
     v = {"volumeInfo": {"title": title, "authors": b['auteurs'], "publishedDate": str(b['an']), "industryIdentifiers": [{"type": "ISBN_13", "identifier": b['ean']}]}, "saleInfo": {"listPrice": {"amount": b['prix'], "currencyCode": "EUR"}}}
     if b['pub_g']: v['volumeInfo']['publisher'] = b['pub_g']

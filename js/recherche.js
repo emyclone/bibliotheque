@@ -67,7 +67,23 @@ function rescueFor(q) {
 
 /* ----- regroupement par édition : même série (ou presque) ET même éditeur ----- */
 const KINDS = ['Manga', 'BD', 'Comics', 'Roman', 'Jeunesse', 'Jeu', 'Autre'];
+// les 9 premiers chiffres d'un ISBN français identifient en pratique l'éditeur (978-2-493994… = Kmics)
+const isbnPub = ean => /^97(82|910)\d{5}/.test(ean || '') ? ean.slice(0, 9) : '';
+// nettoie les erreurs fréquentes des bases, puis complète l'éditeur manquant d'après l'ISBN
+function cleanRecords(records) {
+  const out = records.map(r => {
+    const o = { ...r };
+    // « éditeur » = nom de la série : erreur de saisie (vu chez Google pour Léviathan / Kmics)
+    if (o.editeur && [o.serie, ...(o.names || [])].some(n => n && norm(n) === norm(o.editeur))) o.editeur = '';
+    return o;
+  });
+  const by = new Map();
+  for (const x of [...S.items, ...out]) { const k = isbnPub(x.ean); if (k && x.editeur) (by.get(k) || by.set(k, []).get(k)).push(x.editeur); }
+  for (const o of out) if (!o.editeur) { const k = isbnPub(o.ean); if (by.has(k)) o.editeur = mostCommon(by.get(k)); }
+  return out;
+}
 function editions(records, q) {
+  records = cleanRecords(records);
   const fz = r => Math.max(fuzzyScore(q.sig.join(' '), [r.serie, r.serieAlt, ...(r.names || []), r.titre, r._full].join(' ')), fuzzyScore(q.sig.join(' '), [r.serie, r.auteur, r.editeur].join(' ')) * 0.95);
   const eds = [];
   for (const r of records) {
@@ -94,7 +110,9 @@ function editions(records, q) {
   const out = [];
   for (const e of eds.filter(x => x.rs.length)) {
     const rs = e.rs, tomes = new Set(rs.filter(r => Number.isInteger(r.tome) && r.tome > 0).map(r => r.tome));
-    const years = rs.map(r => +(String(r.sortie || '').match(/\d{4}/) || [0])[0]).filter(y => y > 1900);
+    let years = rs.map(r => +(String(r.sortie || '').match(/\d{4}/) || [0])[0]).filter(y => y > 1900).sort((a, b) => a - b);
+    // une date très éloignée des autres est une erreur de fiche (ex. 1979 au milieu de 2021–2026)
+    if (years.length >= 3) { const med = years[years.length >> 1]; years = years.filter(y => Math.abs(y - med) <= 15); }
     const ed = {
       ...e, serie: mostCommon(rs.map(r => r.serie === e.serie || norm(r.serie) === e.key ? r.serie : e.serie)) || e.serie,
       editeur: mostCommon(rs.map(r => r.editeur)), auteur: mostCommon(rs.map(r => r.auteur)), tomes,
