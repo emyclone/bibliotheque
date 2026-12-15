@@ -69,7 +69,7 @@ export async function fetchCatalogue(g) {
       merged.set(x.t, old ? Object.fromEntries(Object.keys({ ...old, ...x }).map(k => [k, (x[k] === '' || x[k] === null || x[k] === undefined || (Array.isArray(x[k]) && !x[k].length)) ? old[k] : x[k]])) : x);
     }
     const tomes = [...merged.values()].sort((a, b) => a.t - b.t);
-    await setDoc(doc(fs, 'collections', S.col.id, 'catalogue', g.slug), { ...(g.cat || {}), serie: g.serie, tomes, maj: Date.now() });
+    await setDoc(doc(fs, 'collections', S.col.id, 'catalogue', g.slug), { ...(g.cat || {}), serie: g.serie, tomes, maj: Date.now(), modif: Date.now() });
   } catch (e) {
     toast(e.code === 'permission-denied' ? 'Impossible d’enregistrer la liste des tomes : mets à jour les règles Firestore (voir le guide).' : 'Liste des tomes introuvable pour le moment (réseau ?).');
   } finally { fetching.delete(g.slug); render(); }
@@ -79,7 +79,7 @@ async function addTomes(g, nums) {
   if (fromPreview) {
     g.type = $('#sv-type').value || g.type;
     justCreated.add(g.slug);
-    setDoc(doc(fs, 'collections', S.col.id, 'catalogue', g.slug), { serie: g.serie, auteur: g.auteur, editeur: g.editeur, type: g.type, tomes: g.cat?.tomes || [], maj: Date.now(), suivie: true }).catch(() => {});
+    setDoc(doc(fs, 'collections', S.col.id, 'catalogue', g.slug), { modif: Date.now(), serie: g.serie, auteur: g.auteur, editeur: g.editeur, type: g.type, tomes: g.cat?.tomes || [], maj: Date.now(), suivie: true }).catch(() => {});
   }
   const catBy = new Map((g.cat?.tomes || []).map(x => [x.t, x]));
   const todo = nums.filter(t => !g.tomes.has(t));
@@ -128,7 +128,7 @@ $('#sv-follow').addEventListener('click', () => {
   const g = S.previewG; if (!g) return;
   g.type = $('#sv-type').value || g.type;
   justCreated.add(g.slug);
-  setDoc(doc(fs, 'collections', S.col.id, 'catalogue', g.slug), { serie: g.serie, auteur: g.auteur, editeur: g.editeur, type: g.type, tomes: g.cat?.tomes || [], maj: Date.now(), suivie: true })
+  setDoc(doc(fs, 'collections', S.col.id, 'catalogue', g.slug), { modif: Date.now(), serie: g.serie, auteur: g.auteur, editeur: g.editeur, type: g.type, tomes: g.cat?.tomes || [], maj: Date.now(), suivie: true })
     .catch(err => toast(err.code === 'permission-denied' ? 'Ajout refusé : mets à jour les règles Firestore (voir le guide).' : 'Erreur d’enregistrement (' + err.code + ').'));
   S.previewG = null; history.replaceState(null, '', '#serie-' + g.slug); render();
   toast(`« ${g.serie} » ajoutée à ta collection, sans tome pour l'instant. Coche tes tomes quand tu veux.`);

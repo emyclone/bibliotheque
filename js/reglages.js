@@ -144,3 +144,9 @@ export function renderSaveReminder() {
 }
 $('#hp-save-go').addEventListener('click', () => { $('#st-export').click(); $('#hp-save').hidden = true; });
 $('#hp-save-later').addEventListener('click', () => { store.set('save-later-' + S.col.id, Date.now() + 7 * 864e5); $('#hp-save').hidden = true; });
+// état de la dernière synchronisation (pour vérifier que l'appli ne relit pas toute la collection à chaque ouverture)
+function renderSync() {
+  const f = (i, quoi) => i?.mode ? `${quoi} : synchro ${i.mode}, ${i.recus} fiche${i.recus > 1 ? 's' : ''} reçue${i.recus > 1 ? 's' : ''} du serveur` : '';
+  $('#st-sync').textContent = [f(S.sync.items, 'Livres'), f(S.sync.cats, 'Listes de tomes')].filter(Boolean).join(' · ') + (S.sync.items?.mode ? ' (depuis l’ouverture de l’appli).' : '');
+}
+$('#set-btn').addEventListener('click', () => setTimeout(renderSync, 0));

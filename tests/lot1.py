@@ -26,7 +26,8 @@ with sync_playwright() as p:
     pg.goto('http://127.0.0.1:8793/index.html'); pg.wait_for_timeout(300)
     pg.click('#login-btn'); pg.wait_for_timeout(200); pg.click('#setup-btn'); pg.wait_for_timeout(300)
     pg.evaluate(SEED); pg.wait_for_timeout(500)
-    cat = lambda sl: pg.evaluate(f"window.__db.get('collections/id1/catalogue/{sl}')")
+    # une liste supprimée est désormais une marque de suppression ({supprime: true}) : on la traite comme absente
+    cat = lambda sl: (lambda d: None if (d is None or d.get('supprime')) else d)(pg.evaluate(f"window.__db.get('collections/id1/catalogue/{sl}')"))
     # 1) renommer une série qui a des livres
     pg.evaluate("location.hash='serie-killng-me'"); pg.wait_for_timeout(400)
     pg.click('#sv-edit'); pg.wait_for_timeout(200)

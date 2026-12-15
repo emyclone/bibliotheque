@@ -38,24 +38,23 @@ Pour reprendre dans une nouvelle conversation, joindre ce fichier et le zip de l
 
 ---
 
-## 1. PRIORITAIRE : lectures Firebase avec une grosse collection
+## 1. Lectures Firebase avec une grosse collection — ✅ fait (version 12)
 
-La collection compte **plus de 3 000 mangas**, plus d'autres types.
+**Mesure** (simulateur, 3 000 livres et 300 listes de tomes, réouverture après une longue absence) : **3 301 lectures → 1 lecture**. Après des modifications faites depuis un autre appareil, seules les fiches changées sont relues.
 
-**Constat** :
-- À chaque ouverture, l'appli écoute **tous** les livres (`items`) et **toutes** les listes de tomes (`catalogue`).
-- **Déduit** : après une absence d'environ 30 minutes, Firebase facture à nouveau la lecture de chaque document. Avec deux personnes et plusieurs ouvertures par jour, cela peut approcher la limite gratuite de **50 000 lectures par jour**. Une fois atteinte, l'appli ne lit plus rien jusqu'au lendemain (vers 9 h, heure de Paris). Cela ne coûte rien, mais l'appli devient inutilisable.
-- **À mesurer d'abord** : console Firebase → **Firestore Database** → onglet **Utilisation**. Relever les lectures par jour pendant quelques jours d'usage normal.
+**Fonctionnement** (`js/synchro.js`) :
+- la copie locale de l'appareil s'affiche tout de suite ;
+- seuls les documents modifiés depuis la dernière synchronisation de l'appareil sont demandés au serveur (`maj` pour les livres, `modif` pour les listes de tomes), avec une marge de 2 minutes ;
+- les suppressions sont des **marques de suppression** (`{ supprime: true, maj }`), et non des effacements ;
+- une **resynchro complète** a lieu une fois par semaine, et sur un nouvel appareil ;
+- les anciennes fiches sans date sont complétées automatiquement à la première ouverture.
 
-**Pistes**, à choisir selon la mesure :
-- [ ] **Synchronisation par différence** :
-  - garder la copie locale des livres ;
-  - ne demander à Firebase que les livres modifiés depuis la dernière ouverture (champ `maj` déjà présent : requête `maj > dernière synchro`) ;
-  - les suppressions doivent alors devenir des « marques de suppression » plutôt que de vraies suppressions.
-  - **Demande une petite migration** : à valider avant.
-- [ ] **Listes de tomes chargées à la demande**, à l'ouverture d'une série, plutôt que toutes au démarrage.
-  - Attention : l'accueil, « À acheter » et les statistiques s'en servent. Prévoir un résumé léger.
-- [ ] Ajouter un **compteur de lectures approximatif** dans Réglages → Sauvegarde, pour voir la consommation sans ouvrir la console Firebase.
+**Contrôle** : Réglages → Sauvegarde indique le type de la dernière synchro et le nombre de fiches reçues du serveur.
+
+**À savoir** :
+- `firebase.js` a été reconstruit (ajout de `getDocsFromCache`) : même version de Firebase (13.4.0). Le fichier `build/entry.js` liste les fonctions incluses.
+- Les marques de suppression s'accumulent sans gêner. Un **nettoyage** (effacer les marques de plus de 3 mois) pourra être ajouté si un jour il y en a des milliers.
+- **Retour arrière** vers la version 11 : possible, mais les livres supprimés entre-temps y apparaîtraient comme des fiches vides (« Sans série »). Il faudrait alors les effacer.
 
 ## 2. Sauvegarde des données — ✅ fait (version 11)
 

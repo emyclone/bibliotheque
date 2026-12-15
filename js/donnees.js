@@ -4,6 +4,7 @@ import {
   GoogleAuthProvider, addDoc, collection, doc, getAuth, getRedirectResult, initializeApp, initializeFirestore, onAuthStateChanged, onSnapshot, persistentLocalCache, persistentMultipleTabManager, query, signInWithPopup, signInWithRedirect, signOut, where
 } from '../firebase.js';
 import { S } from './etat.js';
+import { syncCollection } from './synchro.js';
 import { $, baseName, DEFAULT_TYPES, DEFAULT_VERSIONS, fuzzyScore, pubCompatible, pubKey, isSpecial, isUpcoming, mostCommon, norm, num, show, similar, slug, sortieKey, store, toast } from './outils.js';
 import { render, renderTypes } from './liste.js';
 import { applyTheme, refreshIcon, watchIcon } from './apparence.js';
@@ -79,18 +80,16 @@ export function selectCollection(c) {
       store.set('view-' + S.me.uid + '-' + c.id, S.view);
       render(); renderView();
     }, () => {});
-    unsubCats = onSnapshot(collection(fs, 'collections', c.id, 'catalogue'), snap => {
-      S.cats = new Map(snap.docs.map(d => [d.id, d.data()]));
-      render();
-    }, () => {});
+    // listes de tomes et livres : synchronisation par différence (voir synchro.js)
+    unsubCats = syncCollection({ fs, cid: c.id, name: 'catalogue', field: 'modif',
+      onData: (list, info) => { S.cats = new Map(list.map(({ id, ...d }) => [id, d])); S.sync.cats = info; render(); } });
     S.items = []; S.lot = store.get('lot-' + c.id, []);
     S.lot.forEach(e => { if (e.status === 'recherche' || e.status === 'reseau') lookupLot(e); });
     renderLot(); render();
-    unsubItems = onSnapshot(collection(fs, 'collections', c.id, 'items'), { includeMetadataChanges: true }, snap => {
-      S.items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-      $('#net').hidden = !snap.metadata.hasPendingWrites && navigator.onLine;
-      render(); refreshDuplicates();
-    }, e => toast('Lecture de la collection impossible (' + e.code + ').'));
+    unsubItems = syncCollection({ fs, cid: c.id, name: 'items', field: 'maj',
+      onData: (list, info) => { S.items = list; S.sync.items = info; render(); refreshDuplicates(); },
+      onMeta: m => { $('#net').hidden = !m.hasPendingWrites && navigator.onLine; },
+      onError: e => toast('Lecture de la collection impossible (' + e.code + ').') });
   }
 }
 window.addEventListener('online', () => { $('#net').hidden = true; });

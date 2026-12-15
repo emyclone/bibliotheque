@@ -2,7 +2,7 @@
 
 /* ================= outils ================= */
 // numéro de version, affiché dans Réglages > Sauvegarde (pour savoir si la mise à jour est bien arrivée)
-export const VERSION = '15/12/2026 · 11';
+export const VERSION = '15/12/2026 · 12';
 export const $ = s => document.querySelector(s);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const normRaw = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();

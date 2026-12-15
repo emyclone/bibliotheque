@@ -85,7 +85,7 @@ $('#ach-copy').addEventListener('click', async () => {
 });
 function setMasque(sl, val) {
   const g = groups().find(x => x.slug === sl); if (!g) return;
-  setDoc(doc(fs, 'collections', S.col.id, 'catalogue', sl), { ...(g.cat || { serie: g.serie, tomes: [], maj: 0 }), achatsMasque: val }).catch(err => toast('Erreur (' + err.code + ').'));
+  setDoc(doc(fs, 'collections', S.col.id, 'catalogue', sl), { ...(g.cat || { serie: g.serie, tomes: [], maj: 0 }), achatsMasque: val, modif: Date.now() }).catch(err => toast('Erreur (' + err.code + ').'));
   toast(val ? `« ${g.serie} » n'apparaît plus dans la liste d'achats.` : `« ${g.serie} » est de nouveau dans la liste d'achats.`);
 }
 $('#ach').addEventListener('click', e => {

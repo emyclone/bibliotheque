@@ -1,6 +1,6 @@
 // Page d'une série, navigation entre pages, modification / fusion / suppression d'une série
 import {
-  deleteDoc, doc, setDoc, writeBatch
+  doc, setDoc, writeBatch
 } from '../firebase.js';
 import { S } from './etat.js';
 import { $, esc, euro, fmtSortie, isSpecial, isUpcoming, norm, slug, store, toast } from './outils.js';
@@ -13,6 +13,7 @@ import { setCvClass } from './apparence.js';
 import { renderAchats, renderCheck } from './achats.js';
 import { fetchCatalogue } from './catalogue.js';
 import { closeCam } from './scan.js';
+import { tombCat, tombItem } from './synchro.js';
 
 /* ================= page d'une série ================= */
 export const justCreated = new Set(); const autoTried = new Map();
@@ -170,8 +171,8 @@ async function moveCatalogue(fromSlug, toSlug, serie) {
   if (a.achatsMasque || b?.achatsMasque) merged.achatsMasque = true;
   holdSlug(toSlug); // évite de relancer une recherche des tomes pendant le déplacement
   const bt = writeBatch(fs);
-  bt.set(doc(fs, 'collections', S.col.id, 'catalogue', toSlug), merged);
-  bt.delete(doc(fs, 'collections', S.col.id, 'catalogue', fromSlug));
+  bt.set(doc(fs, 'collections', S.col.id, 'catalogue', toSlug), { ...merged, modif: Date.now() });
+  bt.set(doc(fs, 'collections', S.col.id, 'catalogue', fromSlug), tombCat());
   await bt.commit().catch(err => toast('Liste des tomes non déplacée (' + err.code + ').'));
 }
 async function renameSeries(fromKey, fields) {
@@ -213,8 +214,8 @@ $('#sr-form').addEventListener('submit', async e => {
   const cur = groups().find(x => x.key === serieKey);
   if (cur && !cur.all.length) {
     const nslug = slug(norm(serie));
-    setDoc(doc(fs, 'collections', S.col.id, 'catalogue', nslug), { ...(cur.cat || {}), serie, auteur: $('#sr-auteur').value.trim(), editeur: $('#sr-editeur').value.trim(), type: $('#sr-type').value, suivie: true }).catch(err => toast('Erreur (' + err.code + ').'));
-    if (nslug !== cur.slug) { justCreated.add(nslug); deleteDoc(doc(fs, 'collections', S.col.id, 'catalogue', cur.slug)).catch(() => {}); history.replaceState(null, '', '#serie-' + nslug); }
+    setDoc(doc(fs, 'collections', S.col.id, 'catalogue', nslug), { ...(cur.cat || {}), modif: Date.now(), serie, auteur: $('#sr-auteur').value.trim(), editeur: $('#sr-editeur').value.trim(), type: $('#sr-type').value, suivie: true }).catch(err => toast('Erreur (' + err.code + ').'));
+    if (nslug !== cur.slug) { justCreated.add(nslug); setDoc(doc(fs, 'collections', S.col.id, 'catalogue', cur.slug), tombCat()).catch(() => {}); history.replaceState(null, '', '#serie-' + nslug); }
     $('#serie-dlg').close(); toast('Série modifiée.'); render(); return;
   }
   const target = findGroup(serie, false);
@@ -230,7 +231,7 @@ let srArm = null;
 $('#sr-del').addEventListener('click', () => {
   const b = $('#sr-del'), g = groups().find(x => x.key === serieKey); if (!g) return;
   if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = g.all.length ? `Confirmer : supprimer ${g.all.length} fiche${g.all.length > 1 ? 's' : ''}` : 'Confirmer : retirer cette série'; clearTimeout(srArm); srArm = setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Supprimer toute la série'; }, 5000); return; }
-  for (let i = 0; i < g.all.length; i += 400) { const bt = writeBatch(fs); for (const it of g.all.slice(i, i + 400)) bt.delete(doc(itemsRef(), it.id)); bt.commit().catch(err => toast('Suppression impossible (' + err.code + ').')); }
-  deleteDoc(doc(fs, 'collections', S.col.id, 'catalogue', g.slug)).catch(() => {});
+  for (let i = 0; i < g.all.length; i += 400) { const bt = writeBatch(fs); for (const it of g.all.slice(i, i + 400)) bt.set(doc(itemsRef(), it.id), tombItem()); bt.commit().catch(err => toast('Suppression impossible (' + err.code + ').')); }
+  setDoc(doc(fs, 'collections', S.col.id, 'catalogue', g.slug), tombCat()).catch(() => {});
   $('#serie-dlg').close(); toast(`Série « ${g.serie} » supprimée.`);
 });

@@ -34,7 +34,7 @@ export async function lookupLot(e) {
 }
 // nouvel essai des scans bloqués par le réseau
 let retryT = null;
-export function retryNetwork() { clearTimeout(retryT); retryT = null; for (const e of S.lot.filter(x => x.status === 'reseau')) { e.status = 'recherche'; lookupLot(e); } renderLot(); }
+function retryNetwork() { clearTimeout(retryT); retryT = null; for (const e of S.lot.filter(x => x.status === 'reseau')) { e.status = 'recherche'; lookupLot(e); } renderLot(); }
 function scheduleRetry() { if (!retryT) retryT = setTimeout(retryNetwork, 30000); }
 window.addEventListener('online', retryNetwork);
 // Litige : même série, même tome, même version… mais un autre code EAN

@@ -1,6 +1,6 @@
 // Fiche d’un livre (formulaire)
 import {
-  deleteDoc, doc, setDoc
+  doc, setDoc
 } from '../firebase.js';
 import { S } from './etat.js';
 import { $, esc, frDate, isSpecial, norm, pubKey, RETRAITS, store, toast } from './outils.js';
@@ -10,6 +10,7 @@ import { render, renderTypes } from './liste.js';
 import { lookupEAN } from './bases.js';
 import { cleanItem, renderLot, saveLot } from './scan.js';
 import { resolveSerie } from './editions.js';
+import { tombItem } from './synchro.js';
 
 /* ================= fiche livre ================= */
 const F = ['serie', 'tome', 'version', 'titre', 'auteur', 'editeur', 'type', 'prix', 'ean', 'notes', 'couv'];
@@ -146,6 +147,7 @@ $('#f-del').addEventListener('click', async () => {
   const b = $('#f-del');
   if (S.form.mode === 'lot') { S.lot = S.lot.filter(l => l.lid !== S.form.lid); saveLot(); renderLot(); $('#dlg').close(); return; }
   if (!b.classList.contains('armed')) { b.classList.add('armed'); b.textContent = 'Confirmer la suppression'; clearTimeout(delArm); delArm = setTimeout(() => { b.classList.remove('armed'); b.textContent = 'Supprimer'; }, 4000); return; }
-  deleteDoc(doc(itemsRef(), S.form.id)).catch(err => toast('Suppression impossible (' + err.code + ').'));
+  // marque de suppression plutôt qu'effacement : les autres appareils l'apprennent à leur prochaine synchro
+  setDoc(doc(itemsRef(), S.form.id), tombItem()).catch(err => toast('Suppression impossible (' + err.code + ').'));
   $('#dlg').close(); toast('Livre supprimé de la collection.');
 });

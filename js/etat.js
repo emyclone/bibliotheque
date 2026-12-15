@@ -13,5 +13,6 @@ export const S = {
   view: {},                                  // réglages d'affichage
   previewG: null,
   gkey: '',
-  lastExport: null,                          // date du dernier export CSV de la collection (meta/sauvegarde)                                  // clé Google Books facultative (Réglages)                            // série affichée en aperçu (pas encore dans la collection)
+  lastExport: null,
+  sync: {},                                  // dernière synchronisation : { items: {mode, recus}, cats: {...} }                          // date du dernier export CSV de la collection (meta/sauvegarde)                                  // clé Google Books facultative (Réglages)                            // série affichée en aperçu (pas encore dans la collection)
 };
