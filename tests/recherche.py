@@ -28,7 +28,7 @@ def start(p, vp={'width': 1100, 'height': 900}, scheme='light', seed=True):
           window.__fire(); }""")
         pg.wait_for_timeout(400)
     return b, pg
-def typ(pg, text, wait=2600):
+def typ(pg, text, wait=4200):
     pg.fill('#q', ''); pg.type('#q', text, delay=40); pg.wait_for_timeout(wait)
 
 with sync_playwright() as p:
@@ -47,6 +47,7 @@ with sync_playwright() as p:
     check('Ki-oon (Shiro Kuroi) : ligne à part, 3 tomes', len(kioon) == 1 and '3 tomes' in kioon[0], str(kioon))
     check('Asuka : ligne à part', any('Asuka' in e for e in eds))
     check('roman de Davoust : « Livre unique », pas mélangé', any('Don Quichotte' in e and 'Livre unique' in e for e in eds) and not any('Don Quichotte' in e and 'tome' in e for e in eds))
+    check('homonyme sans éditeur (Stan Lee 1979) pas marqué « Dans ma collection »', not any('Stan Lee' in e and 'Dans ma collection' in e for e in eds))
     check('Frieren absent', not any('Frieren' in e for e in eds))
     check('pas de livre ancien ou étranger de la BnF (Loudun 1634, Leviatano)', not any('Loudun' in e or 'Leviatano' in e for e in eds))
     check('aucun livre édité hors de France (Hobbes, Brill, Behemoth, Guanda, Planeta)', not any(x in e for e in eds for x in ('Hobbes', 'Brill', 'Behemoth', 'Guanda', 'Planeta')), str([e for e in eds if 'Hobbes' in e or 'Guanda' in e]))

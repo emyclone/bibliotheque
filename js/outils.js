@@ -2,7 +2,7 @@
 
 /* ================= outils ================= */
 // numéro de version, affiché dans Réglages > Sauvegarde (pour savoir si la mise à jour est bien arrivée)
-export const VERSION = '15/12/2026 · 7';
+export const VERSION = '15/12/2026 · 8';
 export const $ = s => document.querySelector(s);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const normRaw = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -100,3 +100,18 @@ export function pubCompatible(a, b) { const x = pubKey(a), y = pubKey(b); return
 export const baseName = s => String(s || '').replace(/\s*\([^()]*\)\s*$/, '').trim() || String(s || '').trim();
 // livre édité en français : ISBN 978-2… ou 979-10… (France, Belgique, Suisse, Québec)
 export const frIsbn = ean => /^97(82|910)/.test(String(ean || ''));
+// préfixe exact de l'éditeur dans un ISBN français (plages officielles de l'agence internationale ISBN)
+// ex. 978-2-493994… = Kmics, 979-10-327… = Ki-oon
+const ISBN_RANGES = {
+  '9782': [['00', '19'], ['200', '349'], ['35000', '39999'], ['400', '486'], ['487000', '494999'], ['495', '495'], ['4960', '4966'], ['49670', '49699'], ['497', '527'], ['5280', '5299'], ['530', '699'], ['7000', '8399'], ['84000', '89999'], ['900000', '919799'], ['91980', '91980'], ['919810', '919942'], ['9199430', '9199689'], ['919969', '949999'], ['9500000', '9999999']],
+  '97910': [['00', '19'], ['200', '699'], ['7000', '8999'], ['90000', '97599'], ['976000', '999999']],
+};
+export function isbnRegistrant(ean) {
+  ean = String(ean || '');
+  for (const [pre, ranges] of Object.entries(ISBN_RANGES)) {
+    if (!ean.startsWith(pre)) continue;
+    const rest = ean.slice(pre.length);
+    for (const [a, b] of ranges) { const r = rest.slice(0, a.length); if (r.length === a.length && r >= a && r <= b) return pre + r; }
+  }
+  return '';
+}

@@ -29,7 +29,7 @@ add('Leviatan', None, '', 'Ugo Guanda Editore', ['Julien Green'], '9788823500001
 add('Leviatán', None, '', 'Planeta', ['Julien Green', 'Enrique Sordo'], '9788408000001', 1981, 12, 'Fiction', bnf=False, lang='spa')
 add('Léviathan', None, 'Plon', 'Plon', ['Julien Green'], '9782259000007', 1999, 9, 'Fiction')
 # piège vu en vrai : Dacres éditions, ISBN voisin de Kmics (mêmes 9 premiers chiffres)
-add('Léviathan', None, 'Dacres éditions', 'Dacres éditions', ['Gwendoline Destremau'], '9782493992008', 2025, 19, '')
+add('Léviathan', None, 'Dacres éditions', 'Dacres éditions', ['Gwendoline Destremau'], '9782493994998', 2025, 19, '')
 # piège vu en vrai : un livre de 1979, éditeur « Leviathan », d'un auteur nommé Lee
 add('Leviathan', 1, 'Leviathan', '', ['Stan Lee'], '9782900000001', 1979, 5, '', goo=False)
 # une autre série, pour vérifier qu'elle ne pollue pas
@@ -86,7 +86,8 @@ def google_search(q):
         else:
             ok = True
             for tok in q.split():
-                if tok.startswith('intitle:'): ok &= words_match(norm(tok[8:]), title)
+                if tok.startswith('subject:'): ok &= 'comics' in (b['cat'] or '').lower()
+                elif tok.startswith('intitle:'): ok &= words_match(norm(tok[8:]), title)
                 elif tok.startswith('intitle:"'): ok &= norm(tok) in ' '.join(title)
                 else: ok &= all(words_match(w, every) for w in norm(tok).split())
         if ok: res.append(google_vol(b))

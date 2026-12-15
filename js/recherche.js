@@ -1,6 +1,6 @@
 // Barre de recherche : scannette, titre, résultats
 import { S } from './etat.js';
-import { $, baseName, esc, frIsbn, fuzzyScore, mostCommon, norm, pubCompatible, pubKey, similar, STOP, store, toast } from './outils.js';
+import { $, baseName, esc, frIsbn, isbnRegistrant, fuzzyScore, mostCommon, norm, pubCompatible, pubKey, similar, STOP, store, toast } from './outils.js';
 import { didYouMean, findEdition, findGroup, groups, rememberSeries } from './donnees.js';
 import { coverHtml, eanCovers } from './couvertures.js';
 import { render } from './liste.js';
@@ -41,7 +41,8 @@ function sourcesFor(q) {
   const titleBnf = [...(last ? sig.slice(0, -1) : sig), last && last.length >= 3 ? last + '*' : last].filter(Boolean).join(' ');
   // BnF : livres en français, publiés depuis 1970 (sinon les vieux ouvrages et les traductions étrangères noient tout)
   const FR = ` and (bib.language any "fre") and (bib.publicationdate >= 1970)`;
-  const out = [['BnF', () => bnf(`((bib.title all "${titleBnf}") or (bib.author all "${qs}"))` + FR, 50)]];
+  const main = `((bib.title all "${titleBnf}") or (bib.author all "${qs}"))` + FR;
+  const out = [['BnF', () => bnf(main, 50)], ['BnF', () => bnf(main, 50, 51)]];   // 2 pages : un mot courant (« leviathan ») a beaucoup de fiches
   // mots longs : la BnF cherche aussi leur début, au cas où ils contiendraient une faute (« leviatan » -> « levia* »)
   for (const w of sig.filter(w => w.length >= 6).slice(0, 2)) {
     const stem = w.slice(0, Math.max(4, Math.ceil(w.length * 0.6)));
@@ -50,6 +51,8 @@ function sourcesFor(q) {
   if (googleOk()) {
     // une seule recherche Google « souple » (titre, auteur, éditeur), + le numéro de tome s'il y en a un
     out.push(['Google Books', () => google(qs + (q.tome ? ' ' + q.tome : ''), 40)]);
+    // la même, limitée aux catégories comics / manga / BD de Google : fait remonter les séries noyées sous les romans
+    out.push(['Google Books', () => google(qs + ' subject:comics', 40)]);
     // dernier mot peut-être pas fini (« chroni ») : Google cherche aussi sans lui
     if (last && sig.length >= 2) out.push(['Google Books', () => google(sig.slice(0, -1).join(' '), 40)]);
   }
@@ -67,9 +70,8 @@ function rescueFor(q) {
 
 /* ----- regroupement par édition : même série (ou presque) ET même éditeur ----- */
 const KINDS = ['Manga', 'BD', 'Comics', 'Roman', 'Jeunesse', 'Jeu', 'Autre'];
-// début d'ISBN = éditeur : 10 chiffres, car chez les petits éditeurs récents le code éditeur fait 6 chiffres
-// (978-2-493994… = Kmics, mais 978-2-49399… regroupe aussi Dacres et d'autres). Mieux vaut pas d'éditeur qu'un faux.
-const isbnPub = ean => /^97(82|910)\d{6}/.test(ean || '') ? ean.slice(0, 10) : '';
+// début d'ISBN = éditeur, d'après les plages officielles (longueur du code éditeur variable : 2 à 7 chiffres)
+const isbnPub = ean => isbnRegistrant(ean);
 // nettoie les erreurs fréquentes des bases, puis complète l'éditeur manquant d'après l'ISBN
 function cleanRecords(records) {
   const out = records.map(r => {
@@ -95,7 +97,8 @@ function editions(records, q) {
     const name = r.serieAlt && norm(r.serieAlt).includes(norm(r.serie)) && records.some(x => x !== r && norm(x.serie) === norm(r.serieAlt)) ? r.serieAlt : r.serie;
     const sameAuthor = e => !r.auteur || e.rs.some(x => !x.auteur || norm(x.auteur).split(' ').some(w => w.length >= 4 && norm(r.auteur).split(' ').includes(w)));
     // même nom + même éditeur ; si l'un des deux éditeurs manque, il faut aussi un auteur en commun
-    let ed = eds.find(e => (e.key === norm(name) || similar(e.serie, name)) && (e.editeur && r.editeur ? pubCompatible(e.editeur, r.editeur) : sameAuthor(e)));
+    // (même éditeur mais auteurs différents : deux livres différents, ex. deux « Léviathan » chez le même éditeur)
+    let ed = eds.find(e => (e.key === norm(name) || similar(e.serie, name)) && (e.editeur && r.editeur ? pubCompatible(e.editeur, r.editeur) : true) && sameAuthor(e));
     if (!ed) { ed = { key: norm(name), serie: name, editeur: '', rs: [], score: 0 }; eds.push(ed); }
     ed.rs.push(r); ed.score = Math.max(ed.score, sc);
     if (!ed.editeur && r.editeur) ed.editeur = r.editeur;
@@ -122,7 +125,10 @@ function editions(records, q) {
     };
     ed.kind = kindOf(ed);
     const names = [...new Set([ed.serie, ...rs.flatMap(r => r.names || [r.serie])])];
-    const mine = names.map(n => findEdition(n, ed.editeur).g).find(Boolean) || null;
+    // sans éditeur, il faut aussi un auteur en commun avec la série de la collection (sinon : simple homonyme)
+    const aw = new Set(norm(ed.auteur).split(' ').filter(w => w.length >= 4));
+    const okAuthor = g => ed.editeur || !g.auteur || !aw.size || norm(g.auteur).split(' ').some(w => aw.has(w));
+    const mine = names.map(n => findEdition(n, ed.editeur).g).find(g => g && okAuthor(g)) || null;
     ed.mine = mine;
     if (mine) ed.serie = mine.serie;   // affichée sous le nom qu'elle a dans ta collection
     // un livre seul : on garde sa meilleure fiche (avec code EAN, la plus récente)
