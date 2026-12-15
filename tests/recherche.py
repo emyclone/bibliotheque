@@ -139,6 +139,14 @@ with sync_playwright() as p:
     typ(pg, 'frieren', 2500)
     check('clé Google : envoyée avec les recherches', bool(urls) and all('key=AIza' in u for u in urls), str(len(urls)))
     b.close()
+    # 8e. sans Kmics dans la collection : jamais un faux éditeur, et Dacres reste à part
+    b, pg = start(p, seed=False)
+    typ(pg, 'leviathan', 3000)
+    e11 = pg.evaluate(EDS)
+    km = [e for e in e11 if 'Gyungtak' in e]
+    check('hors collection : Kmics sur une seule ligne, sans éditeur faux', len(km) == 1 and 'Dacres' not in km[0] and 'Leviathan ·' not in km[0], str(km))
+    check('hors collection : Dacres (Destremau) sur sa propre ligne', any('Dacres' in e and 'Destremau' in e and 'Gyungtak' not in e for e in e11))
+    b.close()
     # 8c. « pika roman » : mots-filtres
     b, pg = start(p)
     typ(pg, 'gyungtak kmics', 3000)

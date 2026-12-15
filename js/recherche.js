@@ -67,8 +67,9 @@ function rescueFor(q) {
 
 /* ----- regroupement par édition : même série (ou presque) ET même éditeur ----- */
 const KINDS = ['Manga', 'BD', 'Comics', 'Roman', 'Jeunesse', 'Jeu', 'Autre'];
-// les 9 premiers chiffres d'un ISBN français identifient en pratique l'éditeur (978-2-493994… = Kmics)
-const isbnPub = ean => /^97(82|910)\d{5}/.test(ean || '') ? ean.slice(0, 9) : '';
+// début d'ISBN = éditeur : 10 chiffres, car chez les petits éditeurs récents le code éditeur fait 6 chiffres
+// (978-2-493994… = Kmics, mais 978-2-49399… regroupe aussi Dacres et d'autres). Mieux vaut pas d'éditeur qu'un faux.
+const isbnPub = ean => /^97(82|910)\d{6}/.test(ean || '') ? ean.slice(0, 10) : '';
 // nettoie les erreurs fréquentes des bases, puis complète l'éditeur manquant d'après l'ISBN
 function cleanRecords(records) {
   const out = records.map(r => {
@@ -129,7 +130,8 @@ function editions(records, q) {
     // numéro demandé : seulement si le titre ne finit pas lui-même par ce nombre (« Kaiju n°8 »)
     ed.tomeAsked = q.tome && !new RegExp('\\b0*' + q.tome + '$').test(ed.key) ? q.tome : null;
     const recent = ed.y2 >= 2000 ? 0.1 : ed.y2 && ed.y2 < 1970 ? -0.25 : 0;
-    const known = MANGA_PUB.test(ed.editeur) || BD_PUB.test(ed.editeur) || COMICS_PUB.test(ed.editeur) || knownPubs().includes(pubKey(ed.editeur)) ? 0.1 : 0;
+    // éditeurs de manga / BD / comics, et surtout ceux de ta collection : remontés devant les romans et essais
+    const known = (MANGA_PUB.test(ed.editeur) || BD_PUB.test(ed.editeur) || COMICS_PUB.test(ed.editeur) ? 0.15 : 0) + (knownPubs().includes(pubKey(ed.editeur)) ? 0.1 : 0);
     const longTitle = ed.serie.length > 70 ? -0.2 : 0;
     const wanted = (q.pubWords.some(w => pubKey(ed.editeur).includes(w)) ? 0.25 : 0) + (q.kinds.includes(ed.kind) || q.kinds.some(k => k === 'Roman' && ed.rs.some(r => /roman|novel/i.test((r._full || '') + ' ' + (r._cat || '')))) ? 0.15 : 0);
     ed.rank = ed.score + recent + known + longTitle + wanted + (tomes.size ? 0.1 : 0) + (mine ? 0.3 : 0) + (ed.key === norm(q.sig.join(' ')) || norm(baseName(ed.serie)) === norm(q.words.join(' ')) ? 0.15 : 0) + Math.min(0.15, tomes.size * 0.01) + (ed.tomeAsked && tomes.has(ed.tomeAsked) ? 0.1 : 0);
