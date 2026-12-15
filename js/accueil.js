@@ -5,9 +5,11 @@ import { coverHtml, itemCover } from './couvertures.js';
 import { render } from './liste.js';
 import { pct } from './stats.js';
 import { achatsData } from './achats.js';
+import { renderSaveReminder } from './reglages.js';
 
 /* ================= accueil ================= */
 export function renderHome() {
+  renderSaveReminder();
   const gs = groups(), act = active();
   const value = act.reduce((s2, i) => s2 + (typeof i.prix === 'number' ? i.prix : 0), 0);
   const toRead = gs.reduce((n, g) => n + g.unread, 0);

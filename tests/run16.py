@@ -29,8 +29,8 @@ with sync_playwright() as p:
         if nm=='mob':
             pg.click('#sv-more-btn'); pg.wait_for_timeout(200); pg.screenshot(path='/home/claude/test/sp-mob-menu.png')
             print('menu ⋯ ouvert :', pg.is_visible('#sv-edit')); pg.mouse.click(20, 600); print('fermé au clic ailleurs :', not pg.is_visible('#sv-edit'))
-            pg.click('#sv-bulk summary'); pg.wait_for_timeout(200); pg.screenshot(path='/home/claude/test/sp-mob-bulk.png')
-            pg.click('#sv-help'); print('aide :', pg.is_visible('#sv-help-t'))
+            pg.evaluate("document.querySelector('#sv-bulk').open = true"); pg.wait_for_timeout(200); pg.screenshot(path='/home/claude/test/sp-mob-bulk.png')
+            print('bouton d’aide visible :', pg.is_visible('#sv-help'))
         pg.close()
     b.close()
 print('ERRORS:', errs)

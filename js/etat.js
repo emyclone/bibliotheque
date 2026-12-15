@@ -12,5 +12,6 @@ export const S = {
   form: { mode: 'new', id: null, lid: null }, // fiche ouverte
   view: {},                                  // réglages d'affichage
   previewG: null,
-  gkey: '',                                  // clé Google Books facultative (Réglages)                            // série affichée en aperçu (pas encore dans la collection)
+  gkey: '',
+  lastExport: null,                          // date du dernier export CSV de la collection (meta/sauvegarde)                                  // clé Google Books facultative (Réglages)                            // série affichée en aperçu (pas encore dans la collection)
 };

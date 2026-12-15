@@ -125,7 +125,10 @@ export async function lookupEAN(ean) {
   const [b, g] = await Promise.allSettled([bnf('bib.isbn all "' + ean + '"', 2), google('isbn:' + ean, 2)]);
   if (b.status === 'fulfilled') fill(b.value[0]);
   if (g.status === 'fulfilled') fill(g.value[0]);
-  if (!merged.serie) { try { fill(await openlib(ean)); } catch {} }
+  let ol = 'ok';
+  if (!merged.serie) { try { fill(await openlib(ean)); } catch { ol = 'échec'; } }
+  // aucune base n'a répondu : c'est le réseau, pas un livre inconnu
+  if (!merged.serie && b.status === 'rejected' && g.status === 'rejected' && ol === 'échec') throw new Error('réseau');
   if (!merged.serie) return null;
   merged.ean = ean;
   merged.src = sources.join(' + ');

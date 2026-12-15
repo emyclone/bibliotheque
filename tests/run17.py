@@ -31,10 +31,11 @@ with sync_playwright() as p:
           window.__fire(); }""")
         pg.wait_for_timeout(400)
         if nm=='desk':
-            pg.click('#stats-btn'); pg.wait_for_timeout(400)
-            pg.click('#stp-check'); pg.wait_for_timeout(4000)
-            print('vérification :', pg.inner_text('#stp-check-s'))
-            print('prochaines sorties :', pg.inner_text('#stp-next').replace('\n',' | '))
+            pg.click('#achats-btn'); pg.wait_for_timeout(400)   # la vérification des nouveautés est désormais sur « À acheter »
+            pg.click('#ach [data-check]'); pg.wait_for_timeout(4000)
+            print('vérification :', pg.inner_text('#ach [data-check-s]'))
+            pg.click('#stats-btn'); pg.wait_for_timeout(400)   # les prochaines sorties ne sont plus sur la page Statistiques
+            print('prochaines sorties (stats) :', pg.inner_text('#stp-next-s').replace('\n',' | ') if pg.is_visible('#stp-next-s') else '(déplacées sur « À acheter » et l’accueil)')
             print('chiffres :', pg.inner_text('#stp-kpi').replace('\n',' | '))
             pg.screenshot(path='/home/claude/test/st-desk.png', full_page=True)
             pg.click('#stp-back'); pg.wait_for_timeout(300); print('cartes :', pg.eval_on_selector_all('.soonl','e=>e.map(x=>x.textContent)'))

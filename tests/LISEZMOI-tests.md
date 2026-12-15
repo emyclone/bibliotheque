@@ -12,9 +12,10 @@ Ils tournent dans l'environnement de travail de Claude (Linux, Python 3, Playwri
 | `runall.sh <dossier>` | Lance tous les scénarios `run*.py` et range leurs sorties. On compare ensuite deux dossiers avec `diff`. |
 | `lot1.py` | Contrôles du lot 1 (renommage, fusion, icône, membres). Il affiche `RÉSULTAT : tout est bon` si tout passe. |
 | `recherche.py` + `searchmock.py` | Contrôles du lot 3 : recherche par édition, fautes, auteur, numéro de tome, homonymes, mobile. La BnF et Google Books sont simulés, avec un jeu de données calqué sur les trois Léviathan. |
+| `sauvegarde.py` | Rappel de sauvegarde sur l'accueil, puis aller-retour CSV (export et ré-import) de 3 000 livres avec des pièges : accents, guillemets, points-virgules, notes sur plusieurs lignes, dates d'ajout. |
 | `cssnap.py` + `cssdiff.py` | Relèvent le style calculé de chaque élément sur 35 écrans, puis comparent deux relevés. Utiles pour vérifier qu'un changement de styles ne déplace rien. |
 | `perf2.py` | Mesure le temps de calcul des écrans avec 3 000 livres. |
 
-Il y a des échecs connus et anciens : `run14` à `run17` s'arrêtent avant la fin. Ils datent d'avant la page d'accueil, qui a changé la navigation. Leurs sorties restent comparables jusqu'au point d'arrêt.
+Tous les scénarios `run*.py` vont jusqu'au bout. `run15` à `run17` ont été mis à jour le 15/12/2026 pour la navigation actuelle : page d'accueil, et vérification des nouveautés sur « À acheter ».
 
 Les sites des bases de livres (BnF, Google Books, Open Library, Amazon) sont simulés ou bloqués dans les tests. Leurs vraies réponses doivent être vérifiées sur un vrai téléphone.

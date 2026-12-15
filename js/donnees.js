@@ -50,7 +50,8 @@ onAuthStateChanged(auth, user => {
     S.cols = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr'));
     if (!S.cols.length) { if (!snap.metadata.fromCache) show('#setup'); return; }
     const wanted = store.get('col-' + user.uid, null);
-    const next = S.cols.find(c => c.id === (S.col?.id || wanted)) || S.cols[0];
+    // collection choisie en dernier (changement ou création), sinon celle affichée, sinon la première
+    const next = S.cols.find(c => c.id === wanted) || S.cols.find(c => c.id === S.col?.id) || S.cols[0];
     selectCollection(next);
   }, e => { show('#setup'); $('#setup-err').textContent = 'Accès refusé à la base (' + e.code + '). Vérifie les règles Firestore (voir le guide).'; });
 });
@@ -83,7 +84,7 @@ export function selectCollection(c) {
       render();
     }, () => {});
     S.items = []; S.lot = store.get('lot-' + c.id, []);
-    S.lot.forEach(e => { if (e.status === 'recherche') lookupLot(e); });
+    S.lot.forEach(e => { if (e.status === 'recherche' || e.status === 'reseau') lookupLot(e); });
     renderLot(); render();
     unsubItems = onSnapshot(collection(fs, 'collections', c.id, 'items'), { includeMetadataChanges: true }, snap => {
       S.items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -192,7 +193,7 @@ export function findEdition(serie, editeur) {
   return { g: null, homonyme: exact.sort((a, b) => (b.key === k) - (a.key === k) || b.items.length - a.items.length)[0] || null };
 }
 // choix « c'est la même série » mémorisé (série + éditeur), pour ne pas reposer la question
-export const sameEditionOk = (serie, editeur) => store.get('meme-' + (S.col?.id || ''), []).includes(norm(baseName(serie)) + '|' + pubKey(editeur));
+const sameEditionOk = (serie, editeur) => store.get('meme-' + (S.col?.id || ''), []).includes(norm(baseName(serie)) + '|' + pubKey(editeur));
 export function rememberSameEdition(serie, editeur) { const k = 'meme-' + (S.col?.id || ''), l = store.get(k, []), v = norm(baseName(serie)) + '|' + pubKey(editeur); if (!l.includes(v)) store.set(k, [...l, v].slice(-200)); }
 export const findGroup = (serie, fuzzy = true) => {
   const k = norm(serie); if (!k) return null;

@@ -154,6 +154,30 @@ with sync_playwright() as p:
     check('hors collection : Kmics sur une seule ligne, sans éditeur faux', len(km) == 1 and 'Dacres' not in km[0] and 'Leviathan ·' not in km[0], str(km))
     check('hors collection : Dacres (Destremau) sur sa propre ligne', any('Dacres' in e and 'Destremau' in e and 'Gyungtak' not in e for e in e11))
     b.close()
+    # 8g. la BnF ne répond pas : message clair, et pas de résultats incomplets gardés en mémoire
+    b, pg = start(p)
+    searchmock.QUOTA['bnf_down'] = True
+    n0 = sum(1 for k, q in searchmock.LOG if k == 'bnf')
+    typ(pg, 'asuka leviathan', 6000)
+    n1 = sum(1 for k, q in searchmock.LOG if k == 'bnf')
+    note = pg.inner_text('#res-list .res-note') if pg.locator('#res-list .res-note').count() else ''
+    check('BnF muette : message « n’a pas répondu »', 'BnF' in note and 'pas répondu' in note, note)
+    check('BnF muette : un second essai a été fait', n1 - n0 >= 4, str(n1 - n0))
+    searchmock.QUOTA['bnf_down'] = False
+    pg.press('#q', 'Enter'); pg.wait_for_timeout(5000)
+    check('après relance : résultats BnF présents, message disparu', pg.locator('#res-list .res-note').count() == 0 and any('Asuka' in e for e in pg.evaluate(EDS)))
+    b.close()
+    # 8h. scan sans réseau : « Problème de réseau », puis nouvel essai au retour du réseau
+    b, pg = start(p, seed=False)
+    searchmock.QUOTA['bnf_down'] = searchmock.QUOTA['google_down'] = True
+    pg.fill('#q', '9791032700001'); pg.press('#q', 'Enter'); pg.wait_for_timeout(5000)
+    lot = pg.inner_text('#lot-list') if pg.is_visible('#lot') else ''
+    check('scan sans réseau : « Problème de réseau » (et pas « non trouvé »)', 'réseau' in lot and 'non trouvé' not in lot, lot.replace('\n', ' | ')[:150])
+    searchmock.QUOTA['bnf_down'] = searchmock.QUOTA['google_down'] = False
+    pg.evaluate("dispatchEvent(new Event('online'))"); pg.wait_for_timeout(5000)
+    lot = pg.inner_text('#lot-list')
+    check('retour du réseau : le livre est retrouvé', 'Léviathan' in lot or 'Leviathan' in lot, lot.replace('\n', ' | ')[:150])
+    b.close()
     # 8c. « pika roman » : mots-filtres
     b, pg = start(p)
     typ(pg, 'gyungtak kmics', 3000)

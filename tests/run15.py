@@ -22,7 +22,7 @@ with sync_playwright() as p:
           db.set('collections/id1/items/d14', {...base, serie:'Dragon Ball Super', tome:14, prix:6.9, version:'Normale', ean:'9782344051846', titre:'', prete:true, pretA:'Léo'});
           db.set('collections/id1/catalogue/dragon-ball-super', {serie:'Dragon Ball Super', tomes:[13,14,15,16,17,18].map(t=>({t, ean:'97823440518'+String(t).padStart(2,'0'), titre: t==15?"Moro l'astrophage":t==17?'Le pouvoir du dieu de la destruction':t==18?'Un titre vraiment très long pour vérifier la coupure':'', prix:6.9, couv:'', autres: t==18?['Collector']:[]})), maj:Date.now()});
           window.__fire(); }""")
-        pg.wait_for_timeout(300); pg.click('a.head'); pg.wait_for_timeout(800)
+        pg.wait_for_timeout(300); pg.evaluate("location.hash='series'"); pg.wait_for_timeout(300); pg.click('a.head'); pg.wait_for_timeout(800)  # depuis la page d'accueil : passer par la liste
         for sz in ['m','s','l']:
             pg.click(f'#cvsize [data-cvs="{sz}"]'); pg.wait_for_timeout(500)
             pg.screenshot(path=f'/home/claude/test/sz-{nm}-{sz}.png', full_page=True)

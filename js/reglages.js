@@ -1,6 +1,6 @@
 // Réglages, sauvegarde et import, appli installable
 import {
-  addDoc, arrayRemove, arrayUnion, collection, doc, onSnapshot, setDoc, updateDoc, writeBatch
+  arrayRemove, arrayUnion, collection, doc, onSnapshot, setDoc, updateDoc, writeBatch
 } from '../firebase.js';
 import { S } from './etat.js';
 import { VERSION, $, DEFAULT_TYPES, esc, norm, store } from './outils.js';
@@ -64,19 +64,25 @@ $('#st-types').addEventListener('click', e => {
 });
 $('#st-switch').addEventListener('change', () => { const c = S.cols.find(x => x.id === $('#st-switch').value); if (c) { selectCollection(c); stNote('Collection affichée : ' + c.nom); } });
 $('#st-new-col').addEventListener('click', async () => {
-  try { const r = await addDoc(collection(fs, 'collections'), { nom: 'Nouvelle collection', owner: S.me.uid, members: [S.me.email.toLowerCase()], types: DEFAULT_TYPES, cree: Date.now() }); store.set('col-' + S.me.uid, r.id); S.col = null; stNote('Collection créée : renomme-la ci-dessus.'); }
+  // l'identifiant est connu avant l'écriture : l'appli bascule sur la nouvelle collection dès qu'elle apparaît
+  // (avant, la collection courante était remise à « aucune » après coup, et l'import ou l'ajout plantaient)
+  try { const ref = doc(collection(fs, 'collections')); store.set('col-' + S.me.uid, ref.id); await setDoc(ref, { nom: 'Nouvelle collection', owner: S.me.uid, members: [S.me.email.toLowerCase()], types: DEFAULT_TYPES, cree: Date.now() }); stNote('Collection créée : renomme-la ci-dessus.'); }
   catch (e) { stNote('Erreur : ' + e.code); }
 });
 // export CSV
 const COLS = ['serie', 'tome', 'version', 'titre', 'auteur', 'editeur', 'type', 'prix', 'ean', 'notes', 'lu', 'prete', 'pretA', 'pretLe', 'retire', 'retireLe'];
 $('#st-export').addEventListener('click', () => {
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const csv = '﻿' + [COLS.join(';'), ...S.items.map(i => COLS.map(c => q(c === 'prix' && typeof i.prix === 'number' ? String(i.prix).replace('.', ',') : (c === 'ean' && i.ean ? '\t' + i.ean : (c === 'lu' || c === 'prete') ? (i[c] ? 'oui' : '') : i[c]))).join(';'))].join('\r\n');
+  // + date d'ajout (sinon « Derniers ajouts » et le tri « Récents » seraient faussés après une restauration)
+  const iso = t => t ? new Date(t).toISOString() : '';
+  const csv = '﻿' + [[...COLS, 'ajout'].join(';'), ...S.items.map(i => [...COLS.map(c => q(c === 'prix' && typeof i.prix === 'number' ? String(i.prix).replace('.', ',') : (c === 'ean' && i.ean ? '\t' + i.ean : (c === 'lu' || c === 'prete') ? (i[c] ? 'oui' : '') : i[c]))), q(iso(i.ajout))].join(';'))].join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const d = new Date(); a.download = `bibliotheque-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.csv`;
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   stNote(`Sauvegarde téléchargée (${S.items.length} livres).`);
+  // date du dernier export, partagée avec la collection (sert au rappel sur l'accueil)
+  setDoc(doc(fs, 'collections', S.col.id, 'meta', 'sauvegarde'), { derniere: Date.now(), par: S.me.email, livres: S.items.length }).catch(() => {});
 });
 // import CSV
 function parseCSV(text) {
@@ -102,19 +108,23 @@ $('#imp-go').addEventListener('click', async () => {
   const head = rows[0].map(h => norm(h));
   const idx = k => head.indexOf(norm(k));
   if (idx('serie') < 0) { stNote('Colonne « serie » introuvable dans l’en-tête.'); return; }
-  const list = rows.slice(1).map(r => { const o = {}; for (const k of COLS) if (idx(k) >= 0) o[k] = (r[idx(k)] || '').trim(); return cleanItem(o); }).filter(o => o.serie);
+  // date d'ajout d'origine si le fichier en contient une (sauvegardes faites depuis le 15/12/2026), sinon maintenant
+  const list = rows.slice(1).map(r => { const o = {}; for (const k of COLS) if (idx(k) >= 0) o[k] = (r[idx(k)] || '').trim(); const t = idx('ajout') >= 0 ? Date.parse((r[idx('ajout')] || '').trim()) : NaN; return { ...cleanItem(o), ajout: isFinite(t) ? t : Date.now() }; }).filter(o => o.serie);
   try {
-    for (let i = 0; i < list.length; i += 400) { const b = writeBatch(fs); for (const o of list.slice(i, i + 400)) b.set(doc(itemsRef()), { ...o, ajout: Date.now(), maj: Date.now(), par: S.me.email }); await b.commit(); }
+    for (let i = 0; i < list.length; i += 400) { const b = writeBatch(fs); for (const o of list.slice(i, i + 400)) b.set(doc(itemsRef()), { ...o, maj: Date.now(), par: S.me.email }); await b.commit(); }
     stNote(`${list.length} livres importés.`); $('#imp-txt').value = ''; $('#imp').hidden = true;
-  } catch (e) { stNote('Import interrompu : ' + e.code); }
+  } catch (e) { stNote('Import interrompu : ' + (e.code || e.message || e)); }
 });
 
 /* ================= appli installable ================= */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 $('#st-version').textContent = 'Version de l’appli : ' + VERSION;
 // clé Google Books : collections/{id}/meta/cles, lue à l'ouverture de la collection
-let unsubKeys = null;
+let unsubKeys = null, unsubSave = null;
 export function watchKeys(id) {
+  // date du dernier export CSV : collections/{id}/meta/sauvegarde
+  unsubSave && unsubSave(); S.lastExport = null;
+  unsubSave = onSnapshot(doc(fs, 'collections', id, 'meta', 'sauvegarde'), snap => { S.lastExport = snap.exists() ? snap.data().derniere || null : null; renderSaveReminder(); }, () => {});
   unsubKeys && unsubKeys(); S.gkey = '';
   unsubKeys = onSnapshot(doc(fs, 'collections', id, 'meta', 'cles'), snap => { S.gkey = (snap.exists() && snap.data().googleBooks) || ''; if (!$('#st-gkey').matches(':focus')) $('#st-gkey').value = S.gkey; }, () => {});
 }
@@ -123,3 +133,14 @@ $('#st-gkey-save').addEventListener('click', () => {
   if (v && !/^[A-Za-z0-9_-]{30,60}$/.test(v)) { stNote('Cette clé ne ressemble pas à une clé Google (elle commence en général par « AIza »).'); return; }
   setDoc(doc(fs, 'collections', S.col.id, 'meta', 'cles'), { googleBooks: v }).then(() => stNote(v ? 'Clé Google Books enregistrée.' : 'Clé Google Books retirée.')).catch(e => stNote('Erreur : ' + e.code));
 });
+// rappel de sauvegarde sur l'accueil : jamais faite (dès 20 livres) ou plus d'un mois ; « Plus tard » = une semaine de répit
+export function renderSaveReminder() {
+  const el = $('#hp-save'); if (!el || !S.col) return;
+  const n = S.items.filter(i => !i.retire).length, last = S.lastExport, days = last ? Math.floor((Date.now() - last) / 864e5) : null;
+  const later = store.get('save-later-' + S.col.id, 0) > Date.now();
+  const due = n >= 20 && (last === null || days > 30) && !later;
+  el.hidden = !due;
+  if (due) $('#hp-save-t').textContent = last === null ? `Tu n'as encore jamais téléchargé de sauvegarde de tes ${n} livres. Une copie sur ton ordinateur te protège en cas de problème.` : `Ta dernière sauvegarde date d'il y a ${days} jours. Pense à en télécharger une nouvelle.`;
+}
+$('#hp-save-go').addEventListener('click', () => { $('#st-export').click(); $('#hp-save').hidden = true; });
+$('#hp-save-later').addEventListener('click', () => { store.set('save-later-' + S.col.id, Date.now() + 7 * 864e5); $('#hp-save').hidden = true; });

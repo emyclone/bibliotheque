@@ -4,7 +4,7 @@ import { $, baseName, esc } from './outils.js';
 import { findEdition, rememberSameEdition } from './donnees.js';
 
 // « Don Quichotte éd. » -> « Don Quichotte », « Éditions Glénat » -> « Glénat »
-export const shortPub = e => String(e || '').replace(/(^|\s)([ée]ditions?|ed\.?|[ée]d\.)(?=\s|$)/ig, ' ').replace(/\s+/g, ' ').trim() || String(e || '').trim();
+const shortPub = e => String(e || '').replace(/(^|\s)([ée]ditions?|ed\.?|[ée]d\.)(?=\s|$)/ig, ' ').replace(/\s+/g, ' ').trim() || String(e || '').trim();
 export const editionName = (serie, editeur) => `${baseName(serie)} (${shortPub(editeur)})`;
 
 let answer = null;

@@ -97,19 +97,21 @@ def google_search(q):
     return {"totalItems": len(res), "items": res} if res else {"totalItems": 0}
 
 LOG = []
-QUOTA = {'google': False}
+QUOTA = {'google': False, 'bnf_down': False, 'google_down': False}
 def install(page, delay_bnf=0, delay_google=0):
     import time
     def g(route):
         qs = urllib.parse.parse_qs(urllib.parse.urlparse(route.request.url).query)
         q = qs.get('q', [''])[0]; start = int(qs.get('startIndex', ['0'])[0]); LOG.append(('google', q))
         if delay_google: time.sleep(delay_google)
+        if QUOTA['google_down']: route.abort(); return
         if QUOTA['google']: route.fulfill(status=429, body='{}', content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}); return
         body = google_search(q) if start == 0 else {"totalItems": 0}
         route.fulfill(status=200, body=json.dumps(body), content_type='application/json', headers={'Access-Control-Allow-Origin': '*'})
     def bn(route):
         qs = urllib.parse.parse_qs(urllib.parse.urlparse(route.request.url).query)
         q = qs.get('query', [''])[0]; start = int(qs.get('startRecord', ['1'])[0]); LOG.append(('bnf', q))
+        if QUOTA['bnf_down']: route.abort(); return
         if delay_bnf: time.sleep(delay_bnf)
         route.fulfill(status=200, body=bnf_search(q) if start == 1 else bnf_xml([]), content_type='application/xml', headers={'Access-Control-Allow-Origin': '*'})
     page.route('https://www.googleapis.com/**', g)

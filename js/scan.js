@@ -22,14 +22,21 @@ export function addToLot(ean) {
   return e;
 }
 export async function lookupLot(e) {
-  let r = null;
-  try { r = await lookupEAN(e.ean); } catch {}
+  let r = null, net = false;
+  try { r = await lookupEAN(e.ean); } catch { net = true; }
   const cur = S.lot.find(x => x.lid === e.lid); if (!cur) return;
+  // réseau en panne : on le dit, et on réessaiera (retour du réseau, prochain lancement, ou dans 30 s)
+  if (net || !navigator.onLine) { cur.status = 'reseau'; cur.sel = false; saveLot(); renderLot(); scheduleRetry(); return; }
   if (r) { cur.data = { version: 'Normale', ...r, version: r.version || 'Normale' }; cur.status = 'ok'; }
-  else { cur.status = navigator.onLine ? 'inconnu' : 'recherche'; cur.sel = false; }
+  else { cur.status = 'inconnu'; cur.sel = false; }
   if (checkConflict(cur)) toast(`Litige : tu as déjà ${lotLabel(cur)} avec un autre code. Choisis quoi faire dans « Livres scannés ».`);
   saveLot(); renderLot();
 }
+// nouvel essai des scans bloqués par le réseau
+let retryT = null;
+export function retryNetwork() { clearTimeout(retryT); retryT = null; for (const e of S.lot.filter(x => x.status === 'reseau')) { e.status = 'recherche'; lookupLot(e); } renderLot(); }
+function scheduleRetry() { if (!retryT) retryT = setTimeout(retryNetwork, 30000); }
+window.addEventListener('online', retryNetwork);
 // Litige : même série, même tome, même version… mais un autre code EAN
 function conflictFor(e) {
   const d = e.data || {};
@@ -56,7 +63,7 @@ export function refreshDuplicates() {
 }
 export function lotLabel(e) {
   const d = e.data || {};
-  if (!d.serie) return e.status === 'recherche' ? 'Recherche en cours…' : 'Livre non trouvé — clique pour compléter';
+  if (!d.serie) return e.status === 'recherche' ? 'Recherche en cours…' : e.status === 'reseau' ? 'Problème de réseau — nouvel essai automatique' : 'Livre non trouvé — clique pour compléter';
   return `${d.serie}${typeof d.tome === 'number' ? ' — T' + d.tome : ''}`;
 }
 export function renderLot() {
@@ -66,7 +73,7 @@ export function renderLot() {
   $('#lot-h').textContent = `Livres scannés (${S.lot.length})`;
   $('#lot-save').textContent = ready ? `Tout ajouter (${ready})` : 'Tout ajouter';
   $('#lot-save').disabled = !ready;
-  const TAG = { recherche: ['wait', 'Recherche'], ok: ['ok', 'Trouvé'], inconnu: ['no', 'À compléter'], doublon: ['dup', 'Déjà possédé'], conflit: ['no', 'Litige'] };
+  const TAG = { recherche: ['wait', 'Recherche'], reseau: ['wait', 'Réseau'], ok: ['ok', 'Trouvé'], inconnu: ['no', 'À compléter'], doublon: ['dup', 'Déjà possédé'], conflit: ['no', 'Litige'] };
   $('#lot-list').innerHTML = S.lot.map(e => {
     const d = e.data || {}, [cls, txt] = TAG[e.status] || TAG.inconnu;
     const sub = [d.version && d.version !== 'Normale' ? d.version : '', euro(d.prix), d.editeur, e.ean].filter(Boolean).join(' · ');
