@@ -68,6 +68,13 @@ header h1{font-size:clamp(26px,5vw,40px)}
 .bar{display:flex;gap:10px;flex-wrap:wrap}
 .bar input{flex:1 1 260px;font-size:18px;padding:11px 14px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);min-height:50px}
 .hint{font-size:14px;color:var(--mute);margin:8px 0 0}
+@media(max-width:600px){
+  .add{padding:10px 0}
+  .bar{flex-wrap:nowrap;gap:8px}
+  .bar input{flex:1 1 auto;min-width:0;font-size:16px;min-height:46px}
+  .bar .btn{min-width:46px;padding:0 12px}
+  .hint{display:none}
+}
 .toast{margin:10px 0 0;padding:6px 6px 6px 14px;border-radius:8px;background:var(--hl);font-size:15px;display:flex;align-items:center;gap:10px;justify-content:space-between}
 .toast-x{flex:none;width:40px;height:40px;border:0;border-radius:8px;background:transparent;font-size:22px;line-height:1}
 .toast-x:hover{background:rgb(0 0 0/.08)}
@@ -128,8 +135,8 @@ header h1{font-size:clamp(26px,5vw,40px)}
   <div class="wrap">
     <form class="bar" id="bar" autocomplete="off">
       <input id="q" type="search" list="dl-known" placeholder="Scanne un code-barres ou tape un titre…" aria-label="Scanner un code EAN ou taper un titre" autofocus>
-      <button type="button" class="btn main" id="cam-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3M7 8v8M10 8v8M13 8v8M16 8v8"/></svg>Scanner</button>
-      <button type="button" class="btn" id="new-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg>À la main</button>
+      <button type="button" class="btn main" id="cam-btn" aria-label="Scanner avec la caméra"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3M7 8v8M10 8v8M13 8v8M16 8v8"/></svg><span class="lbl">Scanner</span></button>
+      <button type="button" class="btn" id="new-btn" aria-label="Ajouter un livre à la main"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 5v14M5 12h14"/></svg><span class="lbl">À la main</span></button>
     </form>
     <p class="hint">Scannette : clique dans la barre et scanne tes livres à la suite. Titre : tape-le puis Entrée pour chercher.</p>
     <div class="toast" id="toast" hidden><span id="toast-t"></span><button type="button" class="toast-x" id="toast-x" aria-label="Fermer le message">×</button></div>
@@ -183,6 +190,7 @@ main{padding:14px 0 60px}
 .sortl{display:flex;gap:8px;align-items:center;font-weight:700;font-size:15px}
 .sortl select{font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);min-height:42px}
 #list-count{font-size:14px;margin-inline-start:auto}
+@media(max-width:600px){.listbar{flex-wrap:nowrap}.sortl{flex:1 1 auto;min-width:0}.sortl select{width:100%;min-width:0}#list-count{display:none}#only-unread{flex:none}}
 .readl{margin:4px 0 0;font-size:14px;color:var(--mute)}
 .readl.done{color:var(--ok);font-weight:700}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:14px;align-items:stretch}
@@ -190,19 +198,27 @@ main{padding:14px 0 60px}
 .grid.nocv .head{grid-template-columns:minmax(0,1fr)}.grid.nocv .cv{display:none}
 .serie{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .serie.open{grid-column:1/-1}
-.head{box-sizing:border-box;display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;width:100%;padding:14px 16px;cursor:pointer;color:inherit;text-decoration:none}
+.head{box-sizing:border-box;display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;width:100%;padding:12px 14px;cursor:pointer;color:inherit;text-decoration:none}
 .head:hover h3{text-decoration:underline}
 .cv{position:relative;aspect-ratio:2/3;border-radius:6px;overflow:hidden;background:var(--line);display:grid;place-items:center}
 .cv img{width:100%;height:100%;object-fit:cover;display:block}
 .cv.none::after{content:attr(data-t);font:600 18px "Dela Gothic One",sans-serif;color:var(--mute);text-align:center;padding:6px}
 .cv.mini.none::after{font-size:20px}
 .head:focus-visible{outline:3px solid var(--red);outline-offset:-3px}
-.type{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:4px;background:var(--ink);color:var(--bg);margin-bottom:8px}
+.type{display:inline-block;font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;background:var(--ink);color:var(--bg)}
+.cvw-l{position:relative;display:block;align-self:start}
+.cvw-l .type{position:absolute;left:4px;top:4px;max-width:calc(100% - 8px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cvw-l .suiv{top:auto;bottom:4px;background:rgb(0 0 0/.7);color:#fff}
+.sc-t{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pbar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin:8px 0 4px;display:flex}
+.pbar i{display:block;height:100%;background:var(--mute)}.pbar i.r{background:var(--ok)}
+.sc-m{margin:0;font-size:13px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc-m b{color:var(--ink)}
 .type.Manga{background:var(--red);color:#fff}
-.serie h3{font-size:21px}
-.who{margin:6px 0 0;color:var(--mute);font-size:15px}
+.serie h3{font-size:19px;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.who{margin:3px 0 0;color:var(--mute);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .meta{margin:8px 0 0;font-size:15px;font-weight:500}
-.miss{margin:4px 0 0;font-size:14px;color:var(--red);font-weight:700}
+.miss{margin:2px 0 0;font-size:13px;color:var(--red);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tomes{border-top:1px solid var(--line);padding:6px 18px 16px}
 .tome{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;align-items:start;padding:10px 0;border-bottom:1px dashed var(--line)}
 .tome>b{font:20px "Dela Gothic One";padding-top:6px}
@@ -225,7 +241,7 @@ main{padding:14px 0 60px}
 </style>
 <main><div class="wrap">
   <div class="listbar">
-    <label class="sortl">Trier par <select id="sort">
+    <label class="sortl"><span class="lbl">Trier par</span> <select id="sort" aria-label="Trier les séries">
       <option value="az">Nom (A → Z)</option><option value="recent">Derniers ajouts</option><option value="manque">Plus de tomes manquants</option><option value="valeur">Valeur</option><option value="alire">Plus de tomes à lire</option>
     </select></label>
     <button type="button" class="chip" id="only-unread" aria-pressed="false">À lire seulement</button>
@@ -234,16 +250,42 @@ main{padding:14px 0 60px}
   <div class="grid" id="list"></div></div></main>
 
 <style>
-#sv{padding:18px 0 60px}
-.sv-nav{display:flex;flex-wrap:wrap;gap:8px}
+#sv{padding:14px 0 60px}
+.sv-nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .sv-ps span{display:inline-block;max-width:16ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:bottom;font-weight:500}
-@media(max-width:520px){.sv-ps span{display:none}.sv-ps{min-width:46px}}
-.sv-top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between;border-bottom:2px solid var(--ink);padding-bottom:16px}
-#sv-title{font-size:clamp(28px,6vw,46px);margin:10px 0 6px}
-.sv-tools{display:flex;gap:8px;flex-wrap:wrap}
-#sv-status{font-size:14px;color:var(--mute);margin:12px 0 0}
-.sv-range{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0 0;font-weight:700}
-.sv-range input{width:84px;font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);min-height:44px}
+.lbl-m{display:none}
+.sv-more{margin-inline-start:auto;position:relative}
+.more-btn{display:none;font-size:22px}
+.more-p{display:flex;gap:8px;flex-wrap:wrap}
+#sv-title{font-size:clamp(26px,5.5vw,44px);margin:12px 0 4px}
+#sv-who{margin:0;font-size:15px}
+#sv-stats{margin:2px 0 0;font-weight:700;font-size:15px}
+.sv-prevbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.sv-typel{display:flex;gap:6px;align-items:center;font-weight:700}
+.sv-typel select{font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);min-height:44px}
+#sv-status-w{font-size:13px;color:var(--mute);margin:10px 0 0;display:flex;gap:6px;align-items:center;flex-wrap:wrap;border-top:2px solid var(--ink);padding-top:10px}
+.qm{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--line);background:transparent;font-size:13px;font-weight:700;color:var(--mute);padding:0;line-height:1}
+#sv-help-t{font-size:13px;color:var(--mute);margin:6px 0 0}
+.sv-tools2{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-start;justify-content:space-between;margin-top:10px}
+#sv-bulk summary{cursor:pointer;font-weight:700;font-size:15px;min-height:42px;display:flex;align-items:center;gap:6px;list-style:none}
+#sv-bulk summary::-webkit-details-marker{display:none}
+#sv-bulk summary::before{content:'▸';transition:transform .15s}
+#sv-bulk[open] summary::before{transform:rotate(90deg)}
+.sv-range{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 6px;font-weight:700}
+.sv-range input{width:76px;font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);min-height:44px}
+@media(max-width:600px){
+  .lbl{display:none}.lbl-m{display:inline}
+  .sv-ps span{display:none}.sv-ps{min-width:46px}
+  .more-btn{display:grid;place-items:center}
+  .more-p{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:6;flex-direction:column;background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:8px;box-shadow:0 8px 24px rgb(0 0 0/.25);min-width:240px}
+  .sv-more.open .more-p{display:flex}
+  .more-p .btn{width:100%;justify-content:flex-start}
+  #sv-title{margin-top:8px}
+  #sv-who,#sv-stats{font-size:14px}
+  .seg button{padding:0 14px}
+  body.on-serie header .stats>div,body.on-serie header .stats>.stat-btn{display:none}
+  body.on-serie header{padding:10px 0}
+}
 #sv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 14px;margin-top:18px;align-items:stretch}
 #sv-grid.cv-s{grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:12px 10px}
 #sv-grid.cv-l{grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:20px 18px}
@@ -302,18 +344,26 @@ main{padding:14px 0 60px}
 </style>
 <section id="sv" hidden>
   <div class="wrap">
-    <div class="sv-top">
-      <div>
-        <div class="sv-nav"><button class="btn ghost" id="sv-back" type="button">← Toutes les séries</button>
-          <button class="btn ghost sv-ps" id="sv-prev-s" type="button" hidden>‹ <span></span></button><button class="btn ghost sv-ps" id="sv-next-s" type="button" hidden><span></span> ›</button></div>
-        <h2 id="sv-title"></h2>
-        <p class="muted" id="sv-who" style="margin:0"></p>
-        <p id="sv-stats" style="margin:4px 0 0;font-weight:700"></p>
+    <div class="sv-nav">
+      <button class="btn ghost" id="sv-back" type="button">← <span class="lbl">Toutes les séries</span><span class="lbl-m">Séries</span></button>
+      <button class="btn ghost sv-ps" id="sv-prev-s" type="button" hidden>‹ <span></span></button><button class="btn ghost sv-ps" id="sv-next-s" type="button" hidden><span></span> ›</button>
+      <div class="sv-more" id="sv-more">
+        <button class="x more-btn" id="sv-more-btn" type="button" aria-expanded="false" aria-label="Plus d'actions sur la série">⋯</button>
+        <div class="more-p"><button class="btn ghost" id="sv-refresh" type="button">Actualiser la liste des tomes</button><button class="btn" id="sv-edit" type="button">Modifier la série</button></div>
       </div>
-      <div class="sv-tools"><span id="sv-prev" hidden style="display:contents"><button class="btn" id="sv-follow" type="button">Ajouter la série (sans tome)</button><button class="btn main" id="sv-all" type="button">Ajouter toute la série</button></span><button class="btn ghost" id="sv-refresh" type="button">Actualiser la liste des tomes</button><button class="btn" id="sv-edit" type="button">Modifier la série</button></div>
     </div>
-    <p id="sv-status"></p>
-    <div class="sv-range"><span>J'ai du</span><label>T <input id="sv-from" type="number" min="1" inputmode="numeric" aria-label="Premier tome"></label><span>au</span><label>T <input id="sv-to" type="number" min="1" inputmode="numeric" aria-label="Dernier tome"></label><button class="btn" id="sv-range" type="button">Cocher ces tomes</button><button class="btn ghost" id="sv-read" type="button">Marquer comme lus</button><div class="seg" id="cvsize" role="group" aria-label="Taille des couvertures" style="margin-inline-start:auto"><button type="button" data-cvs="s" aria-pressed="false" title="Petites couvertures">Petites</button><button type="button" data-cvs="m" aria-pressed="true" title="Couvertures moyennes">Moyennes</button><button type="button" data-cvs="l" aria-pressed="false" title="Grandes couvertures">Grandes</button></div><label id="sv-type-l" hidden style="display:flex;gap:6px;align-items:center">Type <select id="sv-type" style="font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);min-height:44px"></select></label></div>
+    <h2 id="sv-title"></h2>
+    <p class="muted" id="sv-who"></p>
+    <p id="sv-stats"></p>
+    <div class="sv-prevbar" id="sv-prev" hidden><button class="btn" id="sv-follow" type="button">Ajouter la série (sans tome)</button><button class="btn main" id="sv-all" type="button">Ajouter toute la série</button><label id="sv-type-l" class="sv-typel">Type <select id="sv-type"></select></label></div>
+    <p id="sv-status-w"><span id="sv-status"></span> <button type="button" class="qm" id="sv-help" aria-expanded="false" aria-label="Plus d'explications sur la liste des tomes">?</button></p>
+    <p id="sv-help-t" hidden>La liste des tomes vient de la BnF et de Google Books. Elle peut être incomplète ou se tromper d'édition : pour être sûr d'un tome, scanne son code-barres.</p>
+    <div class="sv-tools2">
+      <details id="sv-bulk"><summary>Cocher plusieurs tomes</summary>
+        <div class="sv-range"><span>Du</span><label>T <input id="sv-from" type="number" min="1" inputmode="numeric" aria-label="Premier tome"></label><span>au</span><label>T <input id="sv-to" type="number" min="1" inputmode="numeric" aria-label="Dernier tome"></label><button class="btn" id="sv-range" type="button">J'ai ces tomes</button><button class="btn ghost" id="sv-read" type="button">Marquer comme lus</button></div>
+      </details>
+      <div class="seg" id="cvsize" role="group" aria-label="Taille des couvertures"><button type="button" data-cvs="s" aria-pressed="false" title="Petites couvertures"><span class="lbl">Petites</span><span class="lbl-m">S</span></button><button type="button" data-cvs="m" aria-pressed="true" title="Couvertures moyennes"><span class="lbl">Moyennes</span><span class="lbl-m">M</span></button><button type="button" data-cvs="l" aria-pressed="false" title="Grandes couvertures"><span class="lbl">Grandes</span><span class="lbl-m">L</span></button></div>
+    </div>
     <div id="sv-grid"></div>
   </div>
 </section>

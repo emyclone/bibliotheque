@@ -337,12 +337,20 @@ function render() {
     const suivie = !g.items.length ? `<span class="type" style="background:transparent;color:inherit;border:1.5px solid currentColor${V('L_type') ? ';margin-inline-start:6px' : ''}">Suivie</span>` : '';
     const meta = [V('L_count') ? count : '', V('L_count') && g.special ? `${g.special} version${g.special > 1 ? 's' : ''} spéciale${g.special > 1 ? 's' : ''}` : '', V('L_value') && g.value ? euro(g.value) : ''].filter(Boolean).join(' · ');
     const first = [...g.items].sort((a, b) => (a.tome ?? 1e9) - (b.tome ?? 1e9) || (isSpecial(a.version) ? 1 : 0) - (isSpecial(b.version) ? 1 : 0))[0] || { ean: g.cat?.tomes?.[0]?.ean, couv: '' };
+    const tot = Math.max(g.total, nb) || nb;
+    const pOwn = tot ? Math.round(100 * (nb - g.readT) / tot) : 0, pRead = tot ? Math.round(100 * g.readT / tot) : 0;
+    const stats = [V('L_count') ? `<b>${nb}${g.cat?.tomes?.length && g.total ? ' / ' + g.total : ''}</b> tome${(g.total || nb) > 1 ? 's' : ''}` : '',
+      V('L_read') && g.tomes.size ? (g.unread ? `${g.readT} lu${g.readT > 1 ? 's' : ''}` : '<span style="color:var(--ok);font-weight:700">✓ tout lu</span>') : '',
+      V('L_count') && g.special ? `${g.special} spéciale${g.special > 1 ? 's' : ''}` : '',
+      V('L_value') && g.value ? euro(g.value) : ''].filter(Boolean).join(' · ');
+    const typeB = V('L_type') ? `<span class="type ${esc(g.type)}">${esc(g.type)}</span>` : '';
+    const suivB = !g.items.length ? `<span class="type suiv">Suivie</span>` : '';
     return `<article class="serie"><a class="head" href="#serie-${esc(g.slug)}">
-      ${V('L_cover') ? coverHtml(itemCover(first, g), g.serie.slice(0, 2), 'cv mini') : ''}
-      <div>${V('L_type') || suivie ? `<div>${V('L_type') ? `<span class="type ${esc(g.type)}">${esc(g.type)}</span>` : ''}${suivie}</div>` : ''}<h3>${esc(g.serie)}</h3>
+      ${V('L_cover') ? `<span class="cvw-l">${coverHtml(itemCover(first, g), g.serie.slice(0, 2), 'cv mini')}${typeB}${suivB}</span>` : ''}
+      <div>${!V('L_cover') && (typeB || suivB) ? `<div class="sc-t">${typeB}${suivB}</div>` : ''}<h3>${esc(g.serie)}</h3>
       ${V('L_who') ? `<p class="who">${esc([g.auteur, g.editeur].filter(Boolean).join(' · ') || 'Auteur et éditeur à compléter')}</p>` : ''}
-      ${meta ? `<p class="meta">${esc(meta)}</p>` : ''}
-      ${V('L_read') && g.tomes.size ? `<p class="readl${g.unread ? '' : ' done'}">${g.unread ? `Lus : ${g.readT} / ${g.tomes.size}` : '✓ Tout lu'}</p>` : ''}
+      ${(V('L_count') || V('L_read')) && tot ? `<div class="pbar" role="img" aria-label="${nb} tomes sur ${tot}, ${g.readT} lus"><i class="r" style="width:${pRead}%"></i><i style="width:${pOwn}%"></i></div>` : ''}
+      ${stats ? `<p class="sc-m">${stats}</p>` : ''}
       ${V('L_missing') && g.missing.length ? `<p class="miss">Manque : ${(r => r.slice(0, 4).map(rangeLabel).join(', ') + (r.length > 4 ? '…' : ''))(ranges(g.missing))}</p>` : ''}</div>
     </a></article>`;
   }).join('');
@@ -462,7 +470,9 @@ function renderSerie() {
   const g = isPrev ? previewG : (sl ? groups().find(x => x.slug === sl) : null);
   if (isPrev && !previewG) { history.replaceState(null, '', location.pathname); }
   const onPage = !!g;
-  $('#sv-refresh').hidden = $('#sv-edit').hidden = isPrev;
+  $('#sv-more').hidden = isPrev;
+  document.body.classList.toggle('on-serie', onPage);
+  if (isPrev) $('#sv-bulk').open = true;
   $('#sv-type-l').hidden = !isPrev;
   $('#sv-prev').hidden = !isPrev;
   $('#sv').hidden = !onPage;
@@ -499,11 +509,11 @@ function renderSerie() {
     const n = g.cat?.tomes?.length || 0;
     $('#sv-all').textContent = n ? `Ajouter toute la série (${n} tome${n > 1 ? 's' : ''})` : 'Ajouter toute la série';
     $('#sv-all').disabled = !n || fetching.has(g.slug);
-    st = fetching.has(g.slug) ? (n ? `${n} tome${n > 1 ? 's' : ''} trouvé${n > 1 ? 's' : ''} pour l'instant, recherche des autres…` : 'Recherche de tous les tomes de cette série…') : g.cat?.tomes?.length ? `Aperçu : cette série n'est pas encore dans ta collection. ${g.cat.tomes.length} tome${g.cat.tomes.length > 1 ? 's' : ''} trouvé${g.cat.tomes.length > 1 ? 's' : ''}. Coche ceux que tu as (« Je l'ai »), ajoute toute la série d'un coup, ou ajoute-la sans tome pour la suivre.` : 'Aucun tome numéroté trouvé pour cette série. Utilise plutôt le scan ou « À la main ».';
+    st = fetching.has(g.slug) ? (n ? `${n} tome${n > 1 ? 's' : ''} trouvé${n > 1 ? 's' : ''} pour l'instant, recherche des autres…` : 'Recherche de tous les tomes de cette série…') : g.cat?.tomes?.length ? `Aperçu, pas encore dans ta collection · ${g.cat.tomes.length} tome${g.cat.tomes.length > 1 ? 's' : ''} trouvé${g.cat.tomes.length > 1 ? 's' : ''}. Coche tes tomes ou ajoute la série.` : 'Aucun tome numéroté trouvé pour cette série. Utilise plutôt le scan ou « À la main ».';
   }
   else if (fetching.has(g.slug)) st = 'Recherche de la liste des tomes…';
-  else if (g.cat?.tomes?.length) st = `Liste des tomes : ${g.cat.tomes.length} trouvé${g.cat.tomes.length > 1 ? 's' : ''} (mise à jour le ${new Date(g.cat.maj).toLocaleDateString('fr-FR')}). Elle peut être incomplète ou se tromper d'édition : pour être sûr d'un tome, scanne son code-barres.`;
-  else if (g.cat) st = 'Aucune liste de tomes trouvée pour cette série dans les bases. Seuls tes tomes sont affichés.';
+  else if (g.cat?.tomes?.length) st = `${g.cat.tomes.length} tome${g.cat.tomes.length > 1 ? 's' : ''} connu${g.cat.tomes.length > 1 ? 's' : ''} · liste du ${new Date(g.cat.maj).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' })}`;
+  else if (g.cat) st = 'Aucune liste de tomes trouvée : seuls tes tomes sont affichés.';
   else st = navigator.onLine ? 'Liste des tomes pas encore cherchée.' : 'Hors ligne : la liste des tomes sera cherchée au retour du réseau.';
   $('#sv-status').textContent = st;
   $('#sv-refresh').disabled = fetching.has(g.slug);
@@ -535,6 +545,7 @@ function renderSerie() {
 }
 let listScroll = 0;
 function goHome(scrollTop) {
+  document.body.classList.remove('on-serie');
   $('#results').hidden = true; $('#loans').hidden = true;
   if (location.hash) history.pushState(null, '', location.pathname);
   render(); window.scrollTo(0, scrollTop ? 0 : listScroll);
@@ -674,6 +685,12 @@ $('#sv-follow').addEventListener('click', () => {
 });
 $('#sv-all').addEventListener('click', () => { const g = previewG; if (!g?.cat?.tomes?.length) return; addTomes(g, g.cat.tomes.map(x => x.t)); });
 $('#sv-back').addEventListener('click', () => goHome(false));
+$('#sv-more-btn').addEventListener('click', e => { e.stopPropagation(); const o = !$('#sv-more').classList.contains('open'); $('#sv-more').classList.toggle('open', o); $('#sv-more-btn').setAttribute('aria-expanded', String(o)); });
+document.addEventListener('click', e => { if (!e.target.closest('#sv-more')) { $('#sv-more').classList.remove('open'); $('#sv-more-btn').setAttribute('aria-expanded', 'false'); } });
+for (const id of ['#sv-refresh', '#sv-edit']) $(id).addEventListener('click', () => $('#sv-more').classList.remove('open'));
+$('#sv-help').addEventListener('click', () => { const t = $('#sv-help-t'); t.hidden = !t.hidden; $('#sv-help').setAttribute('aria-expanded', String(!t.hidden)); });
+$('#sv-bulk').open = store.get('bulk-open', false);
+$('#sv-bulk').addEventListener('toggle', () => { if (currentSlug() !== '§apercu') store.set('bulk-open', $('#sv-bulk').open); });
 for (const id of ['#sv-prev-s', '#sv-next-s']) $(id).addEventListener('click', () => { const s2 = $(id).dataset.go; if (s2) location.hash = 'serie-' + s2; });
 $('#sv-refresh').addEventListener('click', () => { const g = curGroup(); if (g) fetchCatalogue(g); });
 $('#sv-edit').addEventListener('click', () => { const g = curGroup(); if (g) openSerie(g.key); });
