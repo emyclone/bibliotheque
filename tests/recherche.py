@@ -48,6 +48,8 @@ with sync_playwright() as p:
     check('Asuka : ligne à part', any('Asuka' in e for e in eds))
     check('roman de Davoust : « Livre unique », pas mélangé', any('Don Quichotte' in e and 'Livre unique' in e for e in eds) and not any('Don Quichotte' in e and 'tome' in e for e in eds))
     check('homonyme sans éditeur (Stan Lee 1979) pas marqué « Dans ma collection »', not any('Stan Lee' in e and 'Dans ma collection' in e for e in eds))
+    check('BD dont seul un tome s’appelle Léviathan (Special Branch) écartée', not any('Special' in e for e in eds))
+    check('fiche sans auteur ni éditeur pas marquée « Dans ma collection »', not any(' |  |' in e and 'Dans ma collection' in e for e in eds))
     check('Frieren absent', not any('Frieren' in e for e in eds))
     check('pas de livre ancien ou étranger de la BnF (Loudun 1634, Leviatano)', not any('Loudun' in e or 'Leviatano' in e for e in eds))
     check('aucun livre édité hors de France (Hobbes, Brill, Behemoth, Guanda, Planeta)', not any(x in e for e in eds for x in ('Hobbes', 'Brill', 'Behemoth', 'Guanda', 'Planeta')), str([e for e in eds if 'Hobbes' in e or 'Guanda' in e]))
@@ -72,6 +74,10 @@ with sync_playwright() as p:
     typ(pg, 'kuroi')
     e4 = pg.evaluate(EDS)
     check('auteur « kuroi » : trouve le Léviathan de Ki-oon', bool(e4) and 'Kuroi' in e4[0], str(e4[:2]))
+    # 8f. « Leviathan Ki-oon » : l'éditeur écrit avec un tiret est reconnu
+    typ(pg, 'Leviathan Ki-oon', 4500)
+    e12 = pg.evaluate(EDS)
+    check('« Leviathan Ki-oon » : le Léviathan de Ki-oon en tête', bool(e12) and 'Kuroi' in e12[0] and 'Ki-oon' in e12[0], str(e12[:2]))
     # 4. numéro de tome
     typ(pg, 'leviathan 5', 3000)
     e5 = pg.evaluate(EDS)

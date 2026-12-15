@@ -32,6 +32,9 @@ add('Léviathan', None, 'Plon', 'Plon', ['Julien Green'], '9782259000007', 1999,
 add('Léviathan', None, 'Dacres éditions', 'Dacres éditions', ['Gwendoline Destremau'], '9782493994998', 2025, 19, '')
 # piège vu en vrai : un livre de 1979, éditeur « Leviathan », d'un auteur nommé Lee
 add('Leviathan', 1, 'Leviathan', '', ['Stan Lee'], '9782900000001', 1979, 5, '', goo=False)
+# pièges vus en vrai : une BD dont seul un tome s'appelle « Léviathan », et une fiche sans auteur ni éditeur
+add('Special Branch', 3, 'Glénat', 'Glénat', ['Roger Seiter', 'Hamo'], '9782723400003', 2012, 13.9, 'Comics & Graphic Novels', titre_g='Special Branch - Tome 3 - Léviathan', bnf=False)
+add('Leviathan', None, '', '', [], '9782910000009', 1995, None, '', goo=False)
 # une autre série, pour vérifier qu'elle ne pollue pas
 for t in range(1, 6): add('Frieren', t, 'Ki-oon', 'Ki-oon', ['Kanehito Yamada', 'Tsukasa Abe'], f'979103270{100 + t:04d}', 2021, 6.95, 'Comics & Graphic Novels')
 

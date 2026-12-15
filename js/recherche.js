@@ -14,16 +14,25 @@ import { openForm } from './fiche.js';
 /* ----- lecture de la saisie : mots utiles, numéro de tome éventuel (« naruto 12 », « naruto t12 ») ----- */
 // mots qui décrivent le type de livre : ils aident au classement mais ne sont pas cherchés dans les titres
 const KIND_WORDS = { roman: 'Roman', romans: 'Roman', novel: 'Roman', ln: 'Roman', manga: 'Manga', mangas: 'Manga', manhwa: 'Manga', bd: 'BD', comics: 'Comics', comic: 'Comics', jeunesse: 'Jeunesse', jdr: 'Jeu' };
+// éditeurs de manga / BD courants, sous forme compacte (comme pubKey)
+const PUB_WORDS = ['kana', 'pika', 'glenat', 'kioon', 'kurokawa', 'dargaud', 'dupuis', 'casterman', 'delcourt', 'panini', 'urban', 'mangetsu', 'akata', 'doki', 'kaze', 'kmics', 'kbooks', 'asuka', 'ototo', 'meian', 'soleil', 'bamboo', 'lombard', 'tonkam', 'noeve', 'nobinobi', 'vega', 'komikku', 'crunchyroll', 'hachette'];
 const knownPubs = () => [...new Set(S.items.map(i => pubKey(i.editeur)).filter(k => k.length >= 3))];
 export function parseQuery(text) {
   const n = norm(text);
   let words = n.split(' ').filter(Boolean), tome = null, explicit = false;
-  // « pika », « roman » : filtres doux, retirés des mots cherchés (sauf s'il ne reste rien)
-  const pubs = knownPubs(), kinds = [], pubWords = [];
-  const rest = words.filter(w => { if (KIND_WORDS[w]) { kinds.push(KIND_WORDS[w]); return false; } if (pubs.includes(w) || /^(kana|pika|glenat|kioon|kurokawa|dargaud|dupuis|casterman|delcourt|panini|urban|mangetsu|akata|doki|kaze|kmics|asuka|ototo|meian|soleil|bamboo|lombard)$/.test(w)) { pubWords.push(w); return false; } return true; });
-  if (rest.length) words = rest; else { kinds.length = 0; pubWords.length = 0; }
+  // numéro de tome en fin de saisie (« naruto 12 », « naruto t12 »)
   const m = n.match(/^(.*?)\s+(?:(t|tome|vol|volume|n|no)\s*)?0*(\d{1,3})$/);
   if (m && m[1].split(' ').some(w => !STOP.has(w) && !/^\d+$/.test(w))) { tome = +m[3]; explicit = !!m[2]; words = m[1].split(' ').filter(Boolean); }
+  // « pika », « ki-oon », « roman » : filtres doux, retirés des mots cherchés (sauf s'il ne reste rien)
+  const pubs = new Set([...knownPubs(), ...PUB_WORDS]), kinds = [], pubWords = [], rest = [];
+  for (let k = 0; k < words.length; k++) {
+    const w = words[k], two = w + (words[k + 1] || '');
+    if (KIND_WORDS[w]) { kinds.push(KIND_WORDS[w]); continue; }
+    if (words[k + 1] && pubs.has(two)) { pubWords.push(two); k++; continue; }   // « ki oon » -> kioon
+    if (pubs.has(w)) { pubWords.push(w); continue; }
+    rest.push(w);
+  }
+  if (rest.length) words = rest; else { kinds.length = 0; pubWords.length = 0; }
   const sig = words.filter(w => !STOP.has(w));
   return { text, words, sig: sig.length ? sig : words, tome, explicit, kinds, pubWords, partial: !/\s$/.test(text) };
 }
@@ -87,7 +96,13 @@ function cleanRecords(records) {
 }
 function editions(records, q) {
   records = cleanRecords(records);
-  const fz = r => Math.max(fuzzyScore(q.sig.join(' '), [r.serie, r.serieAlt, ...(r.names || []), r.titre, r._full].join(' ')), fuzzyScore(q.sig.join(' '), [r.serie, r.auteur, r.editeur].join(' ')) * 0.95);
+  const qs = q.sig.join(' ');
+  // le nom de la série compte pleinement ; un mot trouvé seulement dans le titre d'un tome ou un sous-titre compte beaucoup moins
+  // (sinon « Special Branch » remonte pour « leviathan » parce qu'un de ses tomes s'appelle ainsi)
+  const fz = r => Math.max(
+    fuzzyScore(qs, [r.serie, r.serieAlt, ...(r.names || [])].join(' ')),
+    fuzzyScore(qs, [r.serie, r.auteur, r.editeur].join(' ')) * 0.95,
+    fuzzyScore(qs, [r.titre, r._full].join(' ')) * 0.6);
   const eds = [];
   for (const r of records) {
     if (!r.serie) continue;
@@ -95,7 +110,10 @@ function editions(records, q) {
     if (r.ean ? !frIsbn(r.ean) : r.src !== 'BnF') continue;
     const sc = fz(r); if (sc < 0.35) continue;
     const name = r.serieAlt && norm(r.serieAlt).includes(norm(r.serie)) && records.some(x => x !== r && norm(x.serie) === norm(r.serieAlt)) ? r.serieAlt : r.serie;
-    const sameAuthor = e => !r.auteur || e.rs.some(x => !x.auteur || norm(x.auteur).split(' ').some(w => w.length >= 4 && norm(r.auteur).split(' ').includes(w)));
+    const ra = norm(r.auteur).split(' ').filter(w => w.length >= 4);
+    const ea = e => new Set(e.rs.flatMap(x => norm(x.auteur).split(' ')).filter(w => w.length >= 4));
+    // auteur commun ; si l'un des deux n'a aucun auteur connu, on ne peut pas trancher : on accepte seulement si les éditeurs le permettent
+    const sameAuthor = e => { const s2 = ea(e); return !ra.length || !s2.size ? !!(e.editeur && r.editeur) : ra.some(w => s2.has(w)); };
     // même nom + même éditeur ; si l'un des deux éditeurs manque, il faut aussi un auteur en commun
     // (même éditeur mais auteurs différents : deux livres différents, ex. deux « Léviathan » chez le même éditeur)
     let ed = eds.find(e => (e.key === norm(name) || similar(e.serie, name)) && (e.editeur && r.editeur ? pubCompatible(e.editeur, r.editeur) : true) && sameAuthor(e));
@@ -127,7 +145,7 @@ function editions(records, q) {
     const names = [...new Set([ed.serie, ...rs.flatMap(r => r.names || [r.serie])])];
     // sans éditeur, il faut aussi un auteur en commun avec la série de la collection (sinon : simple homonyme)
     const aw = new Set(norm(ed.auteur).split(' ').filter(w => w.length >= 4));
-    const okAuthor = g => ed.editeur || !g.auteur || !aw.size || norm(g.auteur).split(' ').some(w => aw.has(w));
+    const okAuthor = g => ed.editeur || (aw.size > 0 && (!g.auteur || norm(g.auteur).split(' ').some(w => aw.has(w))));   // ni éditeur ni auteur : impossible de savoir
     const mine = names.map(n => findEdition(n, ed.editeur).g).find(g => g && okAuthor(g)) || null;
     ed.mine = mine;
     if (mine) ed.serie = mine.serie;   // affichée sous le nom qu'elle a dans ta collection
@@ -139,7 +157,8 @@ function editions(records, q) {
     // éditeurs de manga / BD / comics, et surtout ceux de ta collection : remontés devant les romans et essais
     const known = (MANGA_PUB.test(ed.editeur) || BD_PUB.test(ed.editeur) || COMICS_PUB.test(ed.editeur) ? 0.15 : 0) + (knownPubs().includes(pubKey(ed.editeur)) ? 0.1 : 0);
     const longTitle = ed.serie.length > 70 ? -0.2 : 0;
-    const wanted = (q.pubWords.some(w => pubKey(ed.editeur).includes(w)) ? 0.25 : 0) + (q.kinds.includes(ed.kind) || q.kinds.some(k => k === 'Roman' && ed.rs.some(r => /roman|novel/i.test((r._full || '') + ' ' + (r._cat || '')))) ? 0.15 : 0);
+    // éditeur tapé dans la recherche (« leviathan ki-oon ») : prime sur tout le reste
+    const wanted = (q.pubWords.some(w => pubKey(ed.editeur).includes(w)) ? 0.5 : 0) + (q.kinds.includes(ed.kind) || q.kinds.some(k => k === 'Roman' && ed.rs.some(r => /roman|novel/i.test((r._full || '') + ' ' + (r._cat || '')))) ? 0.15 : 0);
     ed.rank = ed.score + recent + known + longTitle + wanted + (tomes.size ? 0.1 : 0) + (mine ? 0.3 : 0) + (ed.key === norm(q.sig.join(' ')) || norm(baseName(ed.serie)) === norm(q.words.join(' ')) ? 0.15 : 0) + Math.min(0.15, tomes.size * 0.01) + (ed.tomeAsked && tomes.has(ed.tomeAsked) ? 0.1 : 0);
     out.push(ed);
   }
