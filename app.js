@@ -427,15 +427,95 @@ function renderStats() {
     first && ['Premier livre enregistré', `${first.serie}${typeof first.tome === 'number' ? ' T' + first.tome : ''}`, new Date(first.ajout).toLocaleDateString('fr-FR')]
   ].filter(Boolean);
   $('#stp-rec').innerHTML = rec.map(([a, b, c]) => `<div class="rec"><span>${esc(a)}</span><b title="${esc(b)}">${esc(b)}</b><small>${esc(c)}</small></div>`).join('') || '<p class="muted">Ajoute des livres pour voir tes records.</p>';
-  renderUpcoming(gs);
+  const nUp = gs.reduce((n, g) => n + (g.upcoming?.length || 0), 0);
+  $('#stp-ach').innerHTML = `<a class="btn" href="#achats">Voir la liste d'achats${nUp ? ` · ${nUp} tome${nUp > 1 ? 's' : ''} à paraître` : ''}</a>`;
 }
-function renderUpcoming(gs = groups()) {
-  const list = gs.flatMap(g => (g.upcoming || []).map(x => ({ g, x }))).sort((a, b) => sortieKey(a.x.sortie) - sortieKey(b.x.sortie));
-  const checked = gs.filter(g => g.cat?.maj).map(g => g.cat.maj);
-  $('#stp-next').innerHTML = list.length ? list.slice(0, 15).map(({ g, x }) => `<a class="up" href="#serie-${esc(g.slug)}"><span class="up-d">${esc(fmtSortie(x.sortie))}</span><span class="up-n"><b>${esc(g.serie)}</b> — T${esc(x.t)}${x.titre ? ' · ' + esc(x.titre) : ''}</span>${x.prix ? `<span class="up-p">${esc(euro(x.prix))}</span>` : ''}</a>`).join('') + (list.length > 15 ? `<p class="muted">… et ${list.length - 15} autre${list.length - 15 > 1 ? 's' : ''}.</p>` : '')
-    : '<p class="muted">Aucune sortie annoncée dans les listes de tomes actuelles.</p>';
+/* ================= à acheter : à paraître + manquants ================= */
+const MOIS_L = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+function achatsData() {
+  const gs = groups().filter(g => !g.cat?.achatsMasque);
+  const up = gs.flatMap(g => (g.upcoming || []).map(x => ({ g, x }))).sort((a, b) => sortieKey(a.x.sortie) - sortieKey(b.x.sortie));
+  const withSuivies = view.achSuivies !== false;
+  const miss = gs.filter(g => (g.items.length || (withSuivies && g.suivie))).map(g => {
+    const upSet = new Set((g.upcoming || []).map(x => x.t));
+    const catBy = new Map((g.cat?.tomes || []).map(x => [x.t, x]));
+    const ts = g.missing.filter(t => !upSet.has(t));
+    const cost = ts.reduce((s2, t) => s2 + (catBy.get(t)?.prix ?? g.prix ?? 0), 0);
+    return { g, ts, cost, catBy };
+  }).filter(m => m.ts.length);
+  const so = view.achTri || 'nb';
+  miss.sort((a, b) => so === 'az' ? a.g.serie.localeCompare(b.g.serie, 'fr') : so === 'cout' ? b.cost - a.cost : b.ts.length - a.ts.length || a.g.serie.localeCompare(b.g.serie, 'fr'));
+  return { up, miss, hidden: groups().filter(g => g.cat?.achatsMasque) };
+}
+function renderAchats() {
+  const { up, miss, hidden } = achatsData();
+  const upCost = up.reduce((s2, { g, x }) => s2 + (x.prix ?? g.prix ?? 0), 0);
+  const missN = miss.reduce((n, m) => n + m.ts.length, 0), missCost = miss.reduce((s2, m) => s2 + m.cost, 0);
+  $('#ach-kpi').innerHTML = [[up.length, 'à paraître', upCost ? '≈ ' + euro(upCost) : ''], [missN, 'manquants', missCost ? '≈ ' + euro(missCost) : ''], [miss.length, `série${miss.length > 1 ? 's' : ''} à compléter`, '']]
+    .map(([v, l, sub]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(l)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`).join('');
+  const tab = view.achTab || 'up';
+  for (const b of document.querySelectorAll('#ach-tabs [data-at]')) b.setAttribute('aria-pressed', String(b.dataset.at === tab));
+  $('#ach-tabs [data-at="up"]').textContent = `À paraître (${up.length})`;
+  $('#ach-tabs [data-at="miss"]').textContent = `Manquants (${missN})`;
+  $('#ach-up').hidden = tab !== 'up'; $('#ach-miss').hidden = tab !== 'miss';
+
+  // à paraître, regroupé par mois
+  const byMonth = new Map();
+  for (const it of up) { const p = sortieParts(it.x.sortie); const k = p.m ? `${p.y}-${String(p.m).padStart(2, '0')}` : `${p.y}`; if (!byMonth.has(k)) byMonth.set(k, []); byMonth.get(k).push(it); }
+  $('#ach-up-list').innerHTML = up.length ? [...byMonth.entries()].map(([k, list]) => {
+    const [y, m] = k.split('-');
+    const tot = list.reduce((s2, { g, x }) => s2 + (x.prix ?? g.prix ?? 0), 0);
+    return `<div class="mgrp"><h3>${m ? MOIS_L[+m - 1].replace(/^./, c => c.toUpperCase()) + ' ' + y : y + ' (date à préciser)'}<small>${list.length} tome${list.length > 1 ? 's' : ''}${tot ? ' · ≈ ' + esc(euro(tot)) : ''}</small></h3>
+      ${list.map(({ g, x }) => `<a class="up" href="#serie-${esc(g.slug)}">${coverHtml([...eanCovers(x.ean), x.couv], 'T' + x.t, 'cv up-cv')}<span class="up-d">${esc(fmtSortie(x.sortie))}</span><span class="up-n"><b>${esc(g.serie)}</b> — T${esc(x.t)}${x.titre ? ' · ' + esc(x.titre) : ''}</span><span class="up-p">${x.prix || g.prix ? esc(euro(x.prix ?? g.prix)) : ''}</span></a>`).join('')}</div>`;
+  }).join('') : '<p class="muted">Aucune sortie annoncée dans les listes de tomes actuelles. Clique sur « Vérifier les nouveautés » pour chercher.</p>';
+  const checked = groups().filter(g => g.cat?.maj).map(g => g.cat.maj);
   $('#stp-next-s').textContent = checked.length ? `Listes vérifiées entre le ${new Date(Math.min(...checked)).toLocaleDateString('fr-FR')} et le ${new Date(Math.max(...checked)).toLocaleDateString('fr-FR')}.` : '';
+
+  // manquants, regroupés par série
+  $('#ach-sort').value = view.achTri || 'nb';
+  $('#ach-suiv').checked = view.achSuivies !== false;
+  $('#ach-miss-list').innerHTML = miss.length ? miss.map(({ g, ts, cost, catBy }) => {
+    const shown = ts.slice(0, 30);
+    const first = catBy.get(ts[0]);
+    return `<div class="mb">${coverHtml([...eanCovers(first?.ean), first?.couv], g.serie.slice(0, 2), 'cv mini')}
+      <div class="mb-b"><div class="mb-h"><a href="#serie-${esc(g.slug)}"><b>${esc(g.serie)}</b></a>${g.suivie ? ' <span class="type suiv" style="position:static">Suivie</span>' : ''}</div>
+        <p class="sc-m">${esc([g.editeur, `${ts.length} manquant${ts.length > 1 ? 's' : ''}`, cost ? '≈ ' + euro(cost) : ''].filter(Boolean).join(' · '))}</p>
+        <div class="mchips">${shown.map(t => `<button type="button" class="vs" data-mt="${esc(g.slug)}" data-t="${t}" title="${esc('T' + t + (catBy.get(t)?.titre ? ' · ' + catBy.get(t).titre : '') + (catBy.get(t)?.prix ?? g.prix ? ' · ' + euro(catBy.get(t)?.prix ?? g.prix) : '') + ' — cliquer pour l’ajouter quand tu l’as')}">T${t}</button>`).join('')}${ts.length > shown.length ? `<a class="vs plus" href="#serie-${esc(g.slug)}">+${ts.length - shown.length}</a>` : ''}</div></div>
+      <button type="button" class="x" data-hide="${esc(g.slug)}" aria-label="Ne plus afficher ${esc(g.serie)} dans la liste d'achats" title="Ne plus afficher cette série ici">×</button></div>`;
+  }).join('') : '<p class="muted">Aucun tome manquant : bravo !</p>';
+  $('#ach-hidden').innerHTML = hidden.length ? `Séries masquées : ${hidden.map(g => `<button type="button" class="vs" data-unhide="${esc(g.slug)}" title="Réafficher dans la liste d'achats">${esc(g.serie)} ↺</button>`).join(' ')}` : '';
 }
+function achatsText() {
+  const { up, miss } = achatsData();
+  const L = [`À acheter — ${col?.nom || 'Ma bibliothèque'} (${new Date().toLocaleDateString('fr-FR')})`];
+  if (up.length) { L.push('', 'À paraître :'); for (const { g, x } of up) L.push(`- ${fmtSortie(x.sortie)} · ${g.serie} T${x.t}${x.prix ? ' · ' + euro(x.prix) : ''}`); }
+  if (miss.length) { L.push('', 'Manquants :'); for (const { g, ts, cost } of miss) L.push(`- ${g.serie}${g.editeur ? ' (' + g.editeur + ')' : ''} : ${ranges(ts).map(rangeLabel).join(', ')}${cost ? ' ≈ ' + euro(cost) : ''}`); }
+  return L.join('\n').replace(/\u202f|\u00a0/g, ' ');
+}
+$('#ach-tabs').addEventListener('click', e => { const b = e.target.closest('[data-at]'); if (!b) return; view = { ...view, achTab: b.dataset.at }; saveView(); });
+$('#ach-sort').addEventListener('change', () => { view = { ...view, achTri: $('#ach-sort').value }; saveView(); });
+$('#ach-suiv').addEventListener('change', () => { view = { ...view, achSuivies: $('#ach-suiv').checked }; saveView(); });
+$('#ach-back').addEventListener('click', () => goHome(false));
+$('#ach-copy').addEventListener('click', async () => {
+  const t = achatsText();
+  try { await navigator.clipboard.writeText(t); toast('Liste copiée : colle-la dans un message ou une note.'); }
+  catch { $('#ach-copy-t').hidden = false; $('#ach-copy-t').value = t; $('#ach-copy-t').select(); toast('Copie automatique refusée : sélectionne le texte affiché et copie-le.'); }
+});
+function setMasque(sl, val) {
+  const g = groups().find(x => x.slug === sl); if (!g) return;
+  setDoc(doc(fs, 'collections', col.id, 'catalogue', sl), { ...(g.cat || { serie: g.serie, tomes: [], maj: 0 }), achatsMasque: val }).catch(err => toast('Erreur (' + err.code + ').'));
+  toast(val ? `« ${g.serie} » n'apparaît plus dans la liste d'achats.` : `« ${g.serie} » est de nouveau dans la liste d'achats.`);
+}
+$('#ach').addEventListener('click', e => {
+  const h = e.target.closest('[data-hide]'); if (h) { setMasque(h.dataset.hide, true); return; }
+  const u = e.target.closest('[data-unhide]'); if (u) { setMasque(u.dataset.unhide, false); return; }
+  const m = e.target.closest('[data-mt]'); if (!m) return;
+  const g = groups().find(x => x.slug === m.dataset.mt); if (!g) return;
+  const t = Number(m.dataset.t), c = (g.cat?.tomes || []).find(x => x.t === t) || {};
+  openForm({ serie: g.serie, auteur: g.auteur, editeur: g.editeur, type: g.type, tome: t, version: 'Normale', titre: c.titre || '', prix: c.prix ?? g.prix ?? '', ean: c.ean || '' }, { mode: 'new' },
+    'Tu viens de l’acheter ? Vérifie les infos (idéalement le code EAN du livre), puis « Enregistrer ».');
+});
+
 let checking = null;
 $('#stp-check').addEventListener('click', async () => {
   if (checking) { checking.stop = true; return; }
@@ -451,7 +531,7 @@ $('#stp-check').addEventListener('click', async () => {
   }
   $('#stp-check-s').textContent = checking.stop ? 'Vérification arrêtée.' : `${todo.length} série${todo.length > 1 ? 's' : ''} vérifiée${todo.length > 1 ? 's' : ''}.`;
   checking = null; $('#stp-check').textContent = 'Vérifier les nouveautés';
-  if (location.hash === '#stats') renderStats();
+  if (PAGES[location.hash]) PAGES[location.hash]();
 });
 $('#stp-back').addEventListener('click', () => goHome(false));
 
@@ -562,13 +642,14 @@ $('#loans-list').addEventListener('click', e => {
 
 /* ================= page d'une série ================= */
 let previewG = null; const justCreated = new Set();
+const PAGES = { '#stats': () => renderStats(), '#achats': () => renderAchats() };
 function currentSlug() { const h = decodeURIComponent(location.hash.slice(1)); return h === 'apercu' ? '§apercu' : h.startsWith('serie-') ? h.slice(6) : null; }
 function renderSerie() {
-  const onStats = location.hash === '#stats';
-  $('#stp').hidden = !onStats;
-  if (onStats) {
+  const page = PAGES[location.hash];
+  $('#stp').hidden = location.hash !== '#stats'; $('#ach').hidden = location.hash !== '#achats';
+  if (page) {
     $('#sv').hidden = true; $('main').hidden = true; $('#dups').hidden = true; $('#types').hidden = true;
-    document.body.classList.add('on-serie'); renderStats(); return;
+    document.body.classList.add('on-serie'); page(); return;
   }
   const sl = currentSlug();
   const isPrev = sl === '§apercu';
@@ -662,7 +743,7 @@ window.addEventListener('hashchange', () => {
   window.scrollTo(0, location.hash ? 0 : listScroll);
 });
 // on mémorise la position dans la liste avant d'ouvrir une série
-document.addEventListener('click', e => { if (!location.hash && e.target.closest('#list a.head, #stats-btn')) listScroll = window.scrollY; }, true);
+document.addEventListener('click', e => { if (!location.hash && e.target.closest('#list a.head, #stats-btn, #achats-btn')) listScroll = window.scrollY; }, true);
 window.addEventListener('popstate', () => { if (!location.hash) { render(); window.scrollTo(0, listScroll); } });
 $('#home').addEventListener('click', e => { e.preventDefault(); $('#q').value = ''; search = ''; goHome(true); });
 $('#toast-x').addEventListener('click', () => { $('#toast').hidden = true; });
@@ -680,7 +761,7 @@ document.addEventListener('keydown', e => {
   if (typing && document.activeElement.value) return;                     // Échap vide d'abord le champ
   if (!$('#results').hidden) { $('#results').hidden = true; return; }
   if (!$('#loans').hidden) { $('#loans').hidden = true; return; }
-  if (currentSlug() || location.hash === '#stats') { goHome(false); }
+  if (currentSlug() || PAGES[location.hash]) { goHome(false); }
 });
 
 /* ================= liste de tous les tomes d'une série ================= */

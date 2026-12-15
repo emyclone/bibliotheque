@@ -127,6 +127,7 @@ a.gear{display:grid;place-items:center;text-decoration:none}
       <div><b id="s-vols">0</b><span>livres</span></div>
       <div><b id="s-val">0 €</b><span>valeur</span></div>
       <button type="button" id="s-loan-btn" class="stat-btn" hidden><b id="s-loan">0</b><span>prêtés</span></button>
+      <a class="gear" id="achats-btn" href="#achats" aria-label="À acheter" title="À acheter"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2"/><circle cx="9.5" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/></svg></a>
       <a class="gear" id="stats-btn" href="#stats" aria-label="Statistiques" title="Statistiques"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></a>
       <button class="gear" id="set-btn" type="button" aria-label="Réglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
@@ -375,11 +376,24 @@ main{padding:14px 0 60px}
 </section>
 
 <style>
-#stp{padding:14px 0 60px}
-#stp h2.stp-h{font-size:clamp(28px,5.5vw,44px);margin:12px 0 14px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:10px}
-.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column}
-.kpi b{font:28px/1.1 "Dela Gothic One",sans-serif}
+#stp,#ach{padding:14px 0 60px}
+.mgrp{margin-top:18px}
+.mgrp h3{font-size:20px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;border-bottom:2px solid var(--ink);padding-bottom:6px}
+.mgrp h3 small{font:700 14px "Zen Kaku Gothic New",sans-serif;color:var(--mute)}
+#ach .up{grid-template-columns:40px 7em minmax(0,1fr) auto;align-items:center}
+.up-cv{width:40px;border-radius:4px}.up-cv.none::after{font-size:11px}
+.mb{display:grid;grid-template-columns:56px minmax(0,1fr) auto;gap:12px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}
+.mb-h a{color:inherit;text-decoration:none}.mb-h a:hover b{text-decoration:underline}
+.mb-h b{font-size:17px}
+.mchips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.mchips .vs{min-width:44px;text-align:center;text-decoration:none;color:inherit;display:inline-grid;place-items:center}
+.mchips .vs:hover{border-color:var(--ok);color:var(--ok)}
+@media(max-width:600px){#ach .up{grid-template-columns:40px minmax(0,1fr) auto}#ach .up-d{grid-column:2/-1;grid-row:1}#ach .up .cv{grid-row:1/3}#ach .up-n{grid-column:2}}
+h2.stp-h{font-size:clamp(28px,5.5vw,44px);margin:12px 0 14px}
+a.btn{color:inherit;text-decoration:none}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,175px),1fr));gap:10px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.kpi b{font:clamp(20px,2.3vw,26px)/1.15 "Dela Gothic One",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpi span{font-size:14px;font-weight:700;margin-top:4px}
 .kpi small{font-size:13px;color:var(--mute)}
 .stp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px;margin-top:14px;align-items:start}
@@ -418,19 +432,40 @@ main{padding:14px 0 60px}
 .up-n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .up-p{color:var(--mute);font-size:14px}
 #stp-next-s,#stp-check-s{font-size:13px;color:var(--mute);margin:8px 0 0}
-@media(max-width:600px){.up{grid-template-columns:minmax(0,1fr) auto}.up-d{grid-column:1/-1}.kpi b{font-size:24px}}
+@media(max-width:600px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi b{font-size:21px}}
 .tc-soon{position:absolute;right:6px;top:6px;background:var(--red);color:#fff;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px}
 .tc.soon .cv{opacity:.7;filter:none;border-style:dashed}
 .soonl{margin:2px 0 0;font-size:13px;font-weight:700;color:var(--red);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
+<section id="ach" hidden>
+  <div class="wrap">
+    <div class="sv-nav"><button class="btn ghost" id="ach-back" type="button">← <span class="lbl">Toutes les séries</span><span class="lbl-m">Séries</span></button><button class="btn" id="ach-copy" type="button" style="margin-inline-start:auto">Copier la liste</button></div>
+    <h2 class="stp-h">À acheter</h2>
+    <div class="kpis" id="ach-kpi"></div>
+    <textarea id="ach-copy-t" hidden readonly style="width:100%;min-height:140px;margin-top:10px;font-size:13px;padding:10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card)"></textarea>
+    <div class="seg" id="ach-tabs" role="group" aria-label="Rubrique" style="margin-top:14px"><button type="button" data-at="up" aria-pressed="true">À paraître</button><button type="button" data-at="miss" aria-pressed="false">Manquants</button></div>
+    <div id="ach-up">
+      <div id="ach-up-list"></div>
+      <p id="stp-next-s"></p>
+      <div class="line"><button class="btn" id="stp-check" type="button">Vérifier les nouveautés</button></div>
+      <p id="stp-check-s">Recherche les nouveaux tomes de tes séries (listes de plus de 7 jours). Compte environ 2 secondes par série.</p>
+    </div>
+    <div id="ach-miss" hidden>
+      <div class="listbar" style="margin:14px 0 6px"><label class="sortl"><span class="lbl">Trier par</span> <select id="ach-sort" aria-label="Trier les séries"><option value="nb">Plus de manquants</option><option value="az">Nom (A → Z)</option><option value="cout">Coût estimé</option></select></label>
+        <label class="ck" style="display:flex;gap:8px;align-items:center;font-size:15px;min-height:42px"><input type="checkbox" id="ach-suiv" style="width:20px;height:20px;accent-color:var(--red)"> Séries suivies</label></div>
+      <p class="hintline">Touche un numéro de tome quand tu l'as acheté pour l'ajouter à ta collection. La croix × retire une série de cette liste (sans rien supprimer).</p>
+      <div id="ach-miss-list"></div>
+      <p class="hintline" id="ach-hidden" style="margin-top:12px"></p>
+    </div>
+  </div>
+</section>
 <section id="stp" hidden>
   <div class="wrap">
     <div class="sv-nav"><button class="btn ghost" id="stp-back" type="button">← <span class="lbl">Toutes les séries</span><span class="lbl-m">Séries</span></button></div>
     <h2 class="stp-h">Statistiques</h2>
     <div class="kpis" id="stp-kpi"></div>
     <div class="stp-grid">
-      <section class="stc wide"><h3>Prochaines sorties</h3><div id="stp-next"></div><p id="stp-next-s"></p>
-        <div class="line"><button class="btn" id="stp-check" type="button">Vérifier les nouveautés</button></div><p id="stp-check-s">Recherche les nouveaux tomes de tes séries (listes de plus de 7 jours). Compte environ 2 secondes par série.</p></section>
+      <section class="stc wide" style="padding:10px 16px"><div id="stp-ach"></div></section>
       <section class="stc"><h3>Lecture</h3><div id="stp-read"></div></section>
       <section class="stc"><h3>Livres ajoutés (12 derniers mois)</h3><div id="stp-months"></div></section>
       <section class="stc"><h3>Records</h3><div id="stp-rec"></div></section>
