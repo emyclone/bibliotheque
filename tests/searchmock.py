@@ -7,8 +7,8 @@ def norm(s):
 
 # jeu de données : (titre série, tome ou None, éditeur BnF, éditeur Google, auteurs, ean, année, prix, catégorie Google, dans la BnF ?, dans Google ?)
 BOOKS = []
-def add(serie, tome, pub_bnf, pub_g, auteurs, ean, an, prix, cat, bnf=True, goo=True, titre_bnf=None, titre_g=None):
-    BOOKS.append(dict(serie=serie, tome=tome, pub_bnf=pub_bnf, pub_g=pub_g, auteurs=auteurs, ean=ean, an=an, prix=prix, cat=cat, bnf=bnf, goo=goo, titre_bnf=titre_bnf, titre_g=titre_g))
+def add(serie, tome, pub_bnf, pub_g, auteurs, ean, an, prix, cat, bnf=True, goo=True, titre_bnf=None, titre_g=None, lang='fre'):
+    BOOKS.append(dict(serie=serie, tome=tome, pub_bnf=pub_bnf, pub_g=pub_g, auteurs=auteurs, ean=ean, an=an, prix=prix, cat=cat, bnf=bnf, goo=goo, titre_bnf=titre_bnf, titre_g=titre_g, lang=lang))
 # Léviathan – Deep Water (Kmics) : à la BnF sans éditeur, chez Google avec
 for t in range(1, 8): add('Leviathan', t, '', 'Kmics', ['Gyungtak Lee', 'Miyoung Noh'], f'97824939940{t:02d}'[:13], 2021 + t // 3, 8.5, 'Comics & Graphic Novels', goo=t <= 3, titre_g=f'Léviathan - Deep Water - Tome {t}')
 # Léviathan (Ki-oon, Shiro Kuroi) : à la BnF sans numéro de tome, chez Google avec
@@ -20,6 +20,14 @@ add('Léviathan', None, 'Don Quichotte éd.', 'Don Quichotte', ['Lionel Davoust'
 add('Le mystère Léviathan', None, 'Points', 'Points', ['Lionel Davoust'], '9782757830002', 2013, 8.2, 'Fiction')
 add('"Leviathan"', None, 'Pocket jeunesse', 'Pocket Jeunesse', ['Scott Westerfeld'], '9782266200003', 2010, 7.5, 'Juvenile Fiction')
 add('Leviathan & Behemoth', None, 'Editoriale Scientifica', '', ['A. Rossi'], '9788893910004', 2019, 30, '', goo=False)
+# bruit réel vu sur la vraie BnF / Google : Hobbes (anglais), vieux livres, italien
+add('Leviathan', None, 'Thoemmes continuum', 'Thoemmes Continuum', ['Thomas Hobbes'], '9781855060001', 2003, 90, 'Philosophy', lang='eng')
+add("Lettre escrite à Monseigneur l'évesque de Poictiers par un des Pères jésuistes qui exorcisent à Loudun . Contenant un brief récit de la sortie de Léviatan", None, '', '', ['Jean-Joseph Surin'], '', 1634, None, '', goo=False)
+add('Leviatano', None, '', '', ['Giovanni Bovio'], '', 1910, None, '', goo=False, lang='ita')
+add('Playing with Leviathan', None, 'Brill', 'Brill', ['Anne Kornhauser'], '9789004000005', 2017, 120, 'History', lang='eng')
+add('Leviatan', None, '', 'Ugo Guanda Editore', ['Julien Green'], '9788823500001', 2021, 18, 'Fiction', bnf=False, lang='ita')
+add('Leviatán', None, '', 'Planeta', ['Julien Green', 'Enrique Sordo'], '9788408000001', 1981, 12, 'Fiction', bnf=False, lang='spa')
+add('Léviathan', None, 'Plon', 'Plon', ['Julien Green'], '9782259000007', 1999, 9, 'Fiction')
 # une autre série, pour vérifier qu'elle ne pollue pas
 for t in range(1, 6): add('Frieren', t, 'Ki-oon', 'Ki-oon', ['Kanehito Yamada', 'Tsukasa Abe'], f'979103270{100 + t:04d}', 2021, 6.95, 'Comics & Graphic Novels')
 
@@ -42,10 +50,12 @@ def bnf_xml(recs):
     return '<srw:searchRetrieveResponse xmlns:srw="http://www.loc.gov/zing/srw/"><srw:records>' + ''.join(out) + '</srw:records></srw:searchRetrieveResponse>'
 
 def bnf_search(cql):
-    # « bib.title all "a b c*" or bib.author all "x y" » ; « bib.isbn all "978…" »
+    # « bib.title all "a b c*" or bib.author all "x y" » ; « bib.isbn all "978…" » ; filtres langue et date
     res = []
+    fre = 'bib.language any "fre"' in cql
+    m = re.search(r'bib\.publicationdate >= (\d+)', cql); since = int(m.group(1)) if m else 0
     for b in BOOKS:
-        if not b['bnf']: continue
+        if not b['bnf'] or (fre and b['lang'] != 'fre') or b['an'] < since: continue
         ok = False
         for field, val in re.findall(r'bib\.(\w+) all "([^"]*)"', cql):
             ws = val.split()
@@ -78,12 +88,14 @@ def google_search(q):
     return {"totalItems": len(res), "items": res} if res else {"totalItems": 0}
 
 LOG = []
+QUOTA = {'google': False}
 def install(page, delay_bnf=0, delay_google=0):
     import time
     def g(route):
         qs = urllib.parse.parse_qs(urllib.parse.urlparse(route.request.url).query)
         q = qs.get('q', [''])[0]; start = int(qs.get('startIndex', ['0'])[0]); LOG.append(('google', q))
         if delay_google: time.sleep(delay_google)
+        if QUOTA['google']: route.fulfill(status=429, body='{}', content_type='application/json', headers={'Access-Control-Allow-Origin': '*'}); return
         body = google_search(q) if start == 0 else {"totalItems": 0}
         route.fulfill(status=200, body=json.dumps(body), content_type='application/json', headers={'Access-Control-Allow-Origin': '*'})
     def bn(route):

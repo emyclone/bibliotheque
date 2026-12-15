@@ -47,6 +47,11 @@ with sync_playwright() as p:
     check('Asuka : ligne à part', any('Asuka' in e for e in eds))
     check('roman de Davoust : « Livre unique », pas mélangé', any('Don Quichotte' in e and 'Livre unique' in e for e in eds) and not any('Don Quichotte' in e and 'tome' in e for e in eds))
     check('Frieren absent', not any('Frieren' in e for e in eds))
+    check('pas de livre ancien ou étranger de la BnF (Loudun 1634, Leviatano)', not any('Loudun' in e or 'Leviatano' in e for e in eds))
+    check('aucun livre édité hors de France (Hobbes, Brill, Behemoth, Guanda, Planeta)', not any(x in e for e in eds for x in ('Hobbes', 'Brill', 'Behemoth', 'Guanda', 'Planeta')), str([e for e in eds if 'Hobbes' in e or 'Guanda' in e]))
+    hob = [i for i, e in enumerate(eds) if 'Hobbes' in e]
+    check('Hobbes (Google) classé après les trois mangas', not hob or hob[0] >= 3, str(hob))
+    check('aucun livre sans éditeur marqué « Manga » à tort', not any('·' not in e.split(' | ')[1] and e.split(' | ')[2].endswith('Manga') for e in eds), str([e for e in eds if '·' not in e.split(' | ')[1]]))
     check('plus de liste « livres un par un »', pg.locator('#res-list .res[data-res]').count() == 0)
     chips = pg.eval_on_selector_all('#res-list [data-kind]', 'e => e.map(x => x.textContent.trim())')
     check('pastilles de type affichées', len(chips) >= 3, str(chips))
@@ -59,6 +64,7 @@ with sync_playwright() as p:
     for faute in ['leviatan', 'léviathn', 'LEVIATHAN']:
         typ(pg, faute, 4200)
         e3 = pg.evaluate(EDS)
+        check(f'faute « {faute} » : rien d’étranger', not any('Guanda' in e or 'Planeta' in e for e in e3))
         check(f'faute « {faute} » : les éditions sont retrouvées', any('Kmics' in e for e in e3) and any('Kuroi' in e for e in e3), str(len(e3)) + ' éditions')
     # 3. auteur
     typ(pg, 'kuroi')
@@ -67,6 +73,7 @@ with sync_playwright() as p:
     # 4. numéro de tome
     typ(pg, 'leviathan 5', 3000)
     e5 = pg.evaluate(EDS)
+    check('« leviathan 5 » : résultats trouvés (pas de « Rien trouvé »)', len(e5) > 0)
     check('« leviathan 5 » : T5 signalé sur Kmics', any('Kmics' in e and 'T5 trouvé' in e for e in e5), str([e for e in e5 if 'Kmics' in e]))
     pg.click('#res-list .ed:has-text("Kmics")'); pg.wait_for_timeout(1500)
     check('clic : ouvre ma série Kmics', pg.evaluate('location.hash') == '#serie-leviathan', pg.evaluate('location.hash'))
@@ -108,7 +115,26 @@ with sync_playwright() as p:
     # 8. rien trouvé
     typ(pg, 'zzqxwvut', 4500)
     check('rien trouvé : message d’aide', 'Rien trouvé' in pg.inner_text('#res-h') and pg.locator('.res-empty').count() == 1, pg.inner_text('#res-h'))
+    # 8b. Google refuse (quota) : la BnF seule, avec un message discret
+    searchmock.QUOTA['google'] = True
+    typ(pg, 'frieren', 3500)
+    e8 = pg.evaluate(EDS)
+    check('quota Google : résultats BnF quand même', any('Frieren' in e for e in e8), str(e8[:1]))
+    check('quota Google : message discret dans le panneau', pg.locator('.res-note').count() == 1)
+    n0 = sum(1 for k, q in searchmock.LOG if k == 'google')
+    typ(pg, 'frieren ki', 3000)
+    check('quota Google : on ne réessaie pas Google tout de suite', sum(1 for k, q in searchmock.LOG if k == 'google') == n0)
+    searchmock.QUOTA['google'] = False
     print('   requêtes envoyées :', len(searchmock.LOG))
+    b.close()
+    # 8c. « pika roman » : mots-filtres
+    b, pg = start(p)
+    typ(pg, 'gyungtak kmics', 3000)
+    e9 = pg.evaluate(EDS)
+    check('« gyungtak kmics » : l’éditeur sert au classement, pas de « Rien trouvé »', bool(e9) and 'Kmics' in e9[0], str(e9[:1]))
+    typ(pg, 'davoust roman', 3000)
+    e10 = pg.evaluate(EDS)
+    check('« davoust roman » : le roman de Davoust en tête', bool(e10) and 'Davoust' in e10[0] and 'Roman' in e10[0], str(e10[:2]))
     b.close()
     # 9. mobile, sombre
     b, pg = start(p, {'width': 390, 'height': 844}, 'dark')

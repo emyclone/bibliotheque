@@ -3,7 +3,7 @@ import {
   addDoc, arrayRemove, arrayUnion, collection, doc, setDoc, updateDoc, writeBatch
 } from '../firebase.js';
 import { S } from './etat.js';
-import { $, DEFAULT_TYPES, esc, norm, store } from './outils.js';
+import { VERSION, $, DEFAULT_TYPES, esc, norm, store } from './outils.js';
 import { fs, itemsRef, selectCollection, types, V, versions, VIEW_OPTS } from './donnees.js';
 import { render } from './liste.js';
 import { applyTheme, renderIconSettings } from './apparence.js';
@@ -111,3 +111,4 @@ $('#imp-go').addEventListener('click', async () => {
 
 /* ================= appli installable ================= */
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+$('#st-version').textContent = 'Version de l’appli : ' + VERSION;

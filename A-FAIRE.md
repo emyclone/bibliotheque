@@ -115,7 +115,17 @@ Fait en plus :
 - un même code EAN présent dans plusieurs bases est fusionné en une seule fiche ;
 - **correction de la liste des tomes** : une fiche sans éditeur n'entre plus dans une série dont l'auteur diffère. Ce défaut existait avant le lot 3.
 
-Reste à vérifier : le comportement réel de la BnF et de Google Books, à tester sur téléphone (voir la liste de recherches à essayer).
+Ajustements après le premier test réel (15/12) :
+- BnF limitée aux livres en français publiés depuis 1970 ;
+- classement favorisant les séries, les éditions récentes et les éditeurs connus ;
+- type « Manga » plus attribué à tort quand l'éditeur est inconnu ;
+- « Dargaud-Bénélux-Kana » reconnu comme Kana ;
+- moins d'appels à Google, avec une pause de 3 minutes après un refus de quota ;
+- « pika » et « roman » servent au classement au lieu de filtrer ;
+- « naruto 12 » cherche aussi le tome 12 ;
+- correction automatique des fautes.
+
+À surveiller : le quota de Google Books sans clé reste **inconnu**. Si les refus sont fréquents, une clé d'API Google gratuite est possible (à étudier).
 
 Ressenti de l'utilisateur : la recherche est « laborieuse et stricte ».
 

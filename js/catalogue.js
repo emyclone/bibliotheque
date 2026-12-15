@@ -3,7 +3,7 @@ import {
   doc, setDoc, writeBatch
 } from '../firebase.js';
 import { S } from './etat.js';
-import { $, baseName, esc, isSpecial, pubCompatible, pubKey, mostCommon, norm, num, rangeLabel, ranges, similar, slug, store, toast } from './outils.js';
+import { $, baseName, esc, frIsbn, isSpecial, pubCompatible, pubKey, mostCommon, norm, num, rangeLabel, ranges, similar, slug, store, toast } from './outils.js';
 import { fetching, findEdition, findGroup, fs, groups, itemsRef, rememberSameEdition, types } from './donnees.js';
 import { render } from './liste.js';
 import { currentSlug, goList, justCreated, openSerie, renderSerie } from './serie.js';
@@ -24,7 +24,7 @@ async function searchTomes(g, extra = []) {
 }
 // choisit, pour chaque numéro de tome, la fiche la plus crédible (sans appel réseau)
 function pickTomes(g, all) {
-    all = all.filter(r => Number.isInteger(r.tome) && r.tome > 0 && r.tome < 400 && matchesSeries(r, g));
+    all = all.filter(r => Number.isInteger(r.tome) && r.tome > 0 && r.tome < 400 && matchesSeries(r, g) && (!r.ean || frIsbn(r.ean)));
     // 1. pas de romans, light novels, artbooks… dans une série de BD / manga
     if (!/roman/i.test(g.type)) all = all.filter(r => !/\b(roman|novel|light novel|artbook|art book|guide officiel|fanbook|databook|anime comics|coloriage|calendrier)\b/i.test(norm(r._full || '')));
     // 2. même éditeur

@@ -3,7 +3,7 @@ import { norm, num, store } from './outils.js';
 import { findEdition, types } from './donnees.js';
 
 /* ================= recherche dans les bases de livres ================= */
-export const MANGA_PUB = /kmics|kbooks|delitoon|webtoon factory|ki-?oon|kana|pika|kurokawa|tonkam|kaz[eé]|crunchyroll|akata|doki|mangetsu|meian|nobi|komikku|vega|delcourt.?tonkam|panini manga|soleil manga|glénat manga|glenat manga|ototo|black box|naban|h2t|taifu|kotoji|noeve|michel lafon manga|casterman.?sakka|sakka|isan manga|ankama manga|hachette manga|mana books/i;
+export const MANGA_PUB = /asuka|kmics|kbooks|delitoon|webtoon factory|ki-?oon|kana|pika|kurokawa|tonkam|kaz[eé]|crunchyroll|akata|doki|mangetsu|meian|nobi|komikku|vega|delcourt.?tonkam|panini manga|soleil manga|glénat manga|glenat manga|ototo|black box|naban|h2t|taifu|kotoji|noeve|michel lafon manga|casterman.?sakka|sakka|isan manga|ankama manga|hachette manga|mana books/i;
 // éditeurs typiques, pour deviner le type d'une édition trouvée (pastilles de la recherche)
 export const BD_PUB = /dargaud|dupuis|casterman|lombard|soleil|bamboo|delcourt|gl[eé]nat|futuropolis|rue de s[eè]vres|humano[iï]des|vents d.ouest|grand angle|kennes|steinkis|sarbacane|fluide glacial|marsu|drakoo|le lombard|dupuis/i;
 export const COMICS_PUB = /urban comics|panini comics|marvel|dc comics|image comics|delcourt comics|hicomics|komics initiative|404 comics|bliss comics|vestron/i;
@@ -66,12 +66,20 @@ export async function bnf(cql, max = 5, start = 1) {
   return [...xml.getElementsByTagNameNS('*', 'record')].filter(r => r.getElementsByTagNameNS('*', 'datafield').length && !r.getElementsByTagNameNS('*', 'record').length).map(parseBnfRecord);
 }
 // Google Books
+function isbn10to13(i10) {
+  const d = String(i10 || '').replace(/[^0-9Xx]/g, ''); if (d.length !== 10) return '';
+  const b = '978' + d.slice(0, 9); let sum = 0;
+  for (let k = 0; k < 12; k++) sum += +b[k] * (k % 2 ? 3 : 1);
+  return b + ((10 - sum % 10) % 10);
+}
 function parseGoogle(v) {
   const i = v.volumeInfo || {}, s = v.saleInfo || {};
   const full = [i.title, i.subtitle].filter(Boolean).join(' - ');
   const p = parseTitle(i.title || '');
   if (p.tome === null && i.subtitle) { const p2 = parseTitle((i.title || '') + ' ' + i.subtitle); if (p2.tome !== null) Object.assign(p, p2); }
-  const ean = (i.industryIdentifiers || []).find(x => x.type === 'ISBN_13')?.identifier || '';
+  // ISBN-13, sinon ISBN-10 converti (certaines fiches Google n'ont que l'ancien format)
+  const ids = i.industryIdentifiers || [];
+  const ean = ids.find(x => x.type === 'ISBN_13')?.identifier || isbn10to13(ids.find(x => x.type === 'ISBN_10')?.identifier);
   const price = s.listPrice?.currencyCode === 'EUR' ? s.listPrice.amount : (s.retailPrice?.currencyCode === 'EUR' ? s.retailPrice.amount : null);
   const img = i.imageLinks?.thumbnail || i.imageLinks?.smallThumbnail || '';
   const couv = img ? img.replace(/^http:/, 'https:').replace(/&edge=curl/, '') : '';

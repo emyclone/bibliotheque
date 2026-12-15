@@ -1,6 +1,8 @@
 // Petits outils communs : sélection, échappement, normalisation du texte, prix, dates, stockage local, fautes de frappe
 
 /* ================= outils ================= */
+// numéro de version, affiché dans Réglages > Sauvegarde (pour savoir si la mise à jour est bien arrivée)
+export const VERSION = '15/12/2026 · 4';
 export const $ = s => document.querySelector(s);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const normRaw = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -92,6 +94,9 @@ export function fuzzyScore(query, text) {
 const PUB_MOTS = new Set(['editions', 'edition', 'ed', 'eds', 'editeur', 'editeurs', 'publishing', 'publications', 'publication', 'sas', 'sarl', 'sa', 'france', 'groupe', 'group', 'presse', 'livres', 'la', 'le', 'les', 'l', 'd', 'de', 'du', 'des']);
 export const pubKey = e => norm(e).split(' ').filter(w => w && !PUB_MOTS.has(w)).join('');
 // deux éditeurs compatibles : l'un des deux inconnu, ou l'un est le début de l'autre (glenat / glenatmanga)
-export function pubCompatible(a, b) { const x = pubKey(a), y = pubKey(b); return !x || !y || x.startsWith(y) || y.startsWith(x); }
+// (ou l'un contient l'autre, à partir de 4 lettres : « Dargaud-Bénélux-Kana » / « Kana »)
+export function pubCompatible(a, b) { const x = pubKey(a), y = pubKey(b); return !x || !y || x.startsWith(y) || y.startsWith(x) || (y.length >= 4 && x.includes(y)) || (x.length >= 4 && y.includes(x)); }
 // nom de série sans le suffixe d'édition ajouté pour distinguer deux homonymes : « Léviathan (Ki-oon) » -> « Léviathan »
 export const baseName = s => String(s || '').replace(/\s*\([^()]*\)\s*$/, '').trim() || String(s || '').trim();
+// livre édité en français : ISBN 978-2… ou 979-10… (France, Belgique, Suisse, Québec)
+export const frIsbn = ean => /^97(82|910)/.test(String(ean || ''));

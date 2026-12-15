@@ -1,6 +1,6 @@
 // Barre de recherche : scannette, titre, résultats
 import { S } from './etat.js';
-import { $, baseName, esc, fuzzyScore, mostCommon, norm, pubCompatible, pubKey, similar, STOP, store, toast } from './outils.js';
+import { $, baseName, esc, frIsbn, fuzzyScore, mostCommon, norm, pubCompatible, pubKey, similar, STOP, store, toast } from './outils.js';
 import { didYouMean, findEdition, findGroup, groups, rememberSeries } from './donnees.js';
 import { coverHtml, eanCovers } from './couvertures.js';
 import { render } from './liste.js';
@@ -12,41 +12,56 @@ import { openForm } from './fiche.js';
 
 /* ================= barre : scannette / titre ================= */
 /* ----- lecture de la saisie : mots utiles, numéro de tome éventuel (« naruto 12 », « naruto t12 ») ----- */
+// mots qui décrivent le type de livre : ils aident au classement mais ne sont pas cherchés dans les titres
+const KIND_WORDS = { roman: 'Roman', romans: 'Roman', novel: 'Roman', ln: 'Roman', manga: 'Manga', mangas: 'Manga', manhwa: 'Manga', bd: 'BD', comics: 'Comics', comic: 'Comics', jeunesse: 'Jeunesse', jdr: 'Jeu' };
+const knownPubs = () => [...new Set(S.items.map(i => pubKey(i.editeur)).filter(k => k.length >= 3))];
 export function parseQuery(text) {
   const n = norm(text);
   let words = n.split(' ').filter(Boolean), tome = null, explicit = false;
+  // « pika », « roman » : filtres doux, retirés des mots cherchés (sauf s'il ne reste rien)
+  const pubs = knownPubs(), kinds = [], pubWords = [];
+  const rest = words.filter(w => { if (KIND_WORDS[w]) { kinds.push(KIND_WORDS[w]); return false; } if (pubs.includes(w) || /^(kana|pika|glenat|kioon|kurokawa|dargaud|dupuis|casterman|delcourt|panini|urban|mangetsu|akata|doki|kaze|kmics|asuka|ototo|meian|soleil|bamboo|lombard)$/.test(w)) { pubWords.push(w); return false; } return true; });
+  if (rest.length) words = rest; else { kinds.length = 0; pubWords.length = 0; }
   const m = n.match(/^(.*?)\s+(?:(t|tome|vol|volume|n|no)\s*)?0*(\d{1,3})$/);
   if (m && m[1].split(' ').some(w => !STOP.has(w) && !/^\d+$/.test(w))) { tome = +m[3]; explicit = !!m[2]; words = m[1].split(' ').filter(Boolean); }
   const sig = words.filter(w => !STOP.has(w));
-  return { text, words, sig: sig.length ? sig : words, tome, explicit, partial: !/\s$/.test(text) };
+  return { text, words, sig: sig.length ? sig : words, tome, explicit, kinds, pubWords, partial: !/\s$/.test(text) };
 }
 
 /* ----- interrogation des bases : chaque source s'affiche dès qu'elle répond ----- */
 const cache = new Map();   // saisie normalisée -> { t, records }
 let token = 0;
+// Google limite le nombre de recherches : après un refus, on le laisse se reposer quelques minutes
+let googleRest = 0;
+const googleOk = () => Date.now() > googleRest;
 const recKey = r => r.ean || [norm(r.serie), r.tome ?? '', norm(r.titre), norm(r.editeur), r.src].join('|');
 function sourcesFor(q) {
   const sig = q.sig, qs = sig.join(' ');
   const last = q.partial ? sig[sig.length - 1] : '';
   const titleBnf = [...(last ? sig.slice(0, -1) : sig), last && last.length >= 3 ? last + '*' : last].filter(Boolean).join(' ');
-  const out = [
-    ['Google Books', () => google(qs, 40)],                                        // tolérant, cherche aussi les auteurs
-    ['Google Books', () => google(sig.map(w => 'intitle:' + w).join(' '), 40)],      // titre exact
-    ['BnF', () => bnf(`bib.title all "${titleBnf}" or bib.author all "${qs}"`, 50)],
-  ];
-  // dernier mot peut-être pas fini (« chroni ») : Google cherche aussi sans lui
-  if (last && sig.length >= 2) out.push(['Google Books', () => google(sig.slice(0, -1).map(w => 'intitle:' + w).join(' '), 40)]);
+  // BnF : livres en français, publiés depuis 1970 (sinon les vieux ouvrages et les traductions étrangères noient tout)
+  const FR = ` and (bib.language any "fre") and (bib.publicationdate >= 1970)`;
+  const out = [['BnF', () => bnf(`((bib.title all "${titleBnf}") or (bib.author all "${qs}"))` + FR, 50)]];
+  // mots longs : la BnF cherche aussi leur début, au cas où ils contiendraient une faute (« leviatan » -> « levia* »)
+  for (const w of sig.filter(w => w.length >= 6).slice(0, 2)) {
+    const stem = w.slice(0, Math.max(4, Math.ceil(w.length * 0.6)));
+    out.push(['BnF', () => bnf(`(bib.title all "${sig.map(x => x === w ? stem + '*' : x).join(' ')}")` + FR, 50)]);
+  }
+  if (googleOk()) {
+    // une seule recherche Google « souple » (titre, auteur, éditeur), + le numéro de tome s'il y en a un
+    out.push(['Google Books', () => google(qs + (q.tome ? ' ' + q.tome : ''), 40)]);
+    // dernier mot peut-être pas fini (« chroni ») : Google cherche aussi sans lui
+    if (last && sig.length >= 2) out.push(['Google Books', () => google(sig.slice(0, -1).join(' '), 40)]);
+  }
   return out;
 }
 // rattrapage des fautes : chaque mot long est remplacé par son début (« leviatan » -> « levia* »)
 // et, pour plusieurs mots, Google sans chacun des mots à tour de rôle (l'un d'eux contient peut-être la faute)
 function rescueFor(q) {
-  const out = q.sig.filter(w => w.length >= 5).slice(0, 3).map(w => {
-    const stem = w.slice(0, Math.max(4, Math.ceil(w.length * 0.6)));
-    const t = q.sig.map(x => x === w ? stem + '*' : x).join(' ');
-    return ['BnF', () => bnf(`bib.title all "${t}"`, 50)];
-  });
-  if (q.sig.length >= 2) for (const skip of q.sig.slice(0, 3)) out.push(['Google Books', () => google(q.sig.filter(w => w !== skip).map(w => 'intitle:' + w).join(' '), 40)]);
+  const out = [];
+  // mots de 5 lettres (les plus longs sont déjà traités dans la première vague)
+  for (const w of q.sig.filter(w => w.length === 5).slice(0, 2)) out.push(['BnF', () => bnf(`(bib.title all "${q.sig.map(x => x === w ? w.slice(0, 4) + '*' : x).join(' ')}") and (bib.language any "fre") and (bib.publicationdate >= 1970)`, 50)]);
+  if (q.sig.length >= 2 && googleOk()) for (const skip of q.sig.slice(0, 2)) out.push(['Google Books', () => google(q.sig.filter(w => w !== skip).join(' '), 40)]);
   return out;
 }
 
@@ -57,6 +72,8 @@ function editions(records, q) {
   const eds = [];
   for (const r of records) {
     if (!r.serie) continue;
+    // seulement les livres édités en français : ISBN 978-2 / 979-10 (une fiche BnF sans ISBN est déjà filtrée sur la langue)
+    if (r.ean ? !frIsbn(r.ean) : r.src !== 'BnF') continue;
     const sc = fz(r); if (sc < 0.35) continue;
     const name = r.serieAlt && norm(r.serieAlt).includes(norm(r.serie)) && records.some(x => x !== r && norm(x.serie) === norm(r.serieAlt)) ? r.serieAlt : r.serie;
     const sameAuthor = e => !r.auteur || e.rs.some(x => !x.auteur || norm(x.auteur).split(' ').some(w => w.length >= 3 && norm(r.auteur).split(' ').includes(w)));
@@ -93,7 +110,11 @@ function editions(records, q) {
     if (!tomes.size) ed.best = [...rs].sort((a, b) => (b.ean ? 1 : 0) - (a.ean ? 1 : 0) || String(b.sortie || '').localeCompare(String(a.sortie || '')))[0];
     // numéro demandé : seulement si le titre ne finit pas lui-même par ce nombre (« Kaiju n°8 »)
     ed.tomeAsked = q.tome && !new RegExp('\\b0*' + q.tome + '$').test(ed.key) ? q.tome : null;
-    ed.rank = ed.score + (mine ? 0.3 : 0) + (ed.key === norm(q.sig.join(' ')) || norm(baseName(ed.serie)) === norm(q.words.join(' ')) ? 0.15 : 0) + Math.min(0.15, tomes.size * 0.01) + (ed.tomeAsked && tomes.has(ed.tomeAsked) ? 0.1 : 0);
+    const recent = ed.y2 >= 2000 ? 0.1 : ed.y2 && ed.y2 < 1970 ? -0.25 : 0;
+    const known = MANGA_PUB.test(ed.editeur) || BD_PUB.test(ed.editeur) || COMICS_PUB.test(ed.editeur) || knownPubs().includes(pubKey(ed.editeur)) ? 0.1 : 0;
+    const longTitle = ed.serie.length > 70 ? -0.2 : 0;
+    const wanted = (q.pubWords.some(w => pubKey(ed.editeur).includes(w)) ? 0.25 : 0) + (q.kinds.includes(ed.kind) || q.kinds.some(k => k === 'Roman' && ed.rs.some(r => /roman|novel/i.test((r._full || '') + ' ' + (r._cat || '')))) ? 0.15 : 0);
+    ed.rank = ed.score + recent + known + longTitle + wanted + (tomes.size ? 0.1 : 0) + (mine ? 0.3 : 0) + (ed.key === norm(q.sig.join(' ')) || norm(baseName(ed.serie)) === norm(q.words.join(' ')) ? 0.15 : 0) + Math.min(0.15, tomes.size * 0.01) + (ed.tomeAsked && tomes.has(ed.tomeAsked) ? 0.1 : 0);
     out.push(ed);
   }
   out.sort((a, b) => b.rank - a.rank || b.tomes.size - a.tomes.size);
@@ -104,7 +125,7 @@ function editions(records, q) {
 }
 // type approximatif, pour les pastilles : d'abord ce que dit ta collection pour cet éditeur
 function kindOf(ed) {
-  const own = S.items.filter(i => i.editeur && pubCompatible(i.editeur, ed.editeur) && pubKey(i.editeur));
+  const own = pubKey(ed.editeur) ? S.items.filter(i => pubKey(i.editeur) && pubCompatible(i.editeur, ed.editeur)) : [];
   if (own.length >= 2) return mostCommon(own.map(i => i.type));
   const cat = ed.rs.map(r => r._cat || '').join(' ');
   if (MANGA_PUB.test(ed.editeur)) return 'Manga';
@@ -135,7 +156,8 @@ function renderResults() {
   const dym = cur.dym ? `<button type="button" class="res dym" data-dym="${esc(cur.dym)}">Tu voulais dire <b>${esc(cur.dym)}</b> ?</button>` : '';
   const rows = shown.map(e => {
     const i = all.indexOf(e), n = e.tomes.size, ts = [...e.tomes].sort((a, b) => a - b);
-    const what = n ? `${n} tome${n > 1 ? 's' : ''}${n > 1 && ts[ts.length - 1] !== n ? ` (jusqu'au T${ts[ts.length - 1]})` : ''}` : 'Livre unique';
+    // nombre de tomes trouvés ici (la liste complète arrive en ouvrant l'édition)
+    const what = !n ? 'Livre unique' : ts[ts.length - 1] === n ? `${n} tome${n > 1 ? 's' : ''}` : `Série, jusqu'au T${ts[ts.length - 1]} au moins`;
     const years = e.y1 ? (e.y2 > e.y1 ? `${e.y1}–${e.y2}` : `${e.y1}`) : '';
     const asked = e.tomeAsked ? (e.tomes.has(e.tomeAsked) ? `<span class="res-t">T${e.tomeAsked} trouvé</span>` : '') : '';
     return `<button type="button" class="ed" data-ed="${i}">${coverHtml([...eanCovers(e.first?.ean), e.first?.couv], e.serie.slice(0, 2), 'cv mini')}
@@ -144,8 +166,9 @@ function renderResults() {
       <span class="ed-s">${esc([what, years, e.kind !== 'Autre' ? e.kind : ''].filter(Boolean).join(' · '))}${asked ? ' · ' + asked : ''}</span></span></button>`;
   }).join('');
   const more = !cur.more && eds.length > LIMIT ? `<button type="button" class="res more-res" data-more>Afficher les ${eds.length - LIMIT} autres éditions</button>` : '';
+  const quota = cur.quota || !googleOk() ? `<p class="res-note">Google Books limite les recherches pour le moment : résultats de la BnF seulement, pendant quelques minutes.</p>` : '';
   const empty = !all.length && !pending.size ? `<p class="res-empty muted">${cur.failed ? 'Recherche impossible pour le moment (réseau ?). Réessaie dans un instant.' : 'Vérifie l’orthographe, essaie un seul mot du titre ou le nom de l’auteur, ou crée la fiche à la main.'}</p>` : '';
-  $('#res-list').innerHTML = dym + chips + rows + more + empty;
+  $('#res-list').innerHTML = quota + dym + chips + rows + more + empty;
 }
 
 /* ----- lancement d'une recherche ----- */
@@ -171,7 +194,7 @@ export async function titleSearch(text) {
     let ok = 0;
     await Promise.all(srcs.map(async ([n, f]) => {
       try { const r = await f(); if (my !== token) return; add(r); ok++; }
-      catch (e) { if (my !== token) return; if (/429/.test(e.message)) cur.quota = true; }
+      catch (e) { if (/429|403/.test(e.message) && n === 'Google Books') { googleRest = Date.now() + 3 * 60e3; if (my === token) cur.quota = true; } }
       finally {
         if (my !== token) return;
         if (!srcs.some(([m, g]) => m === n && g !== f && !g.done)) cur.pending.delete(n);
@@ -185,10 +208,12 @@ export async function titleSearch(text) {
   const ok = await run(sourcesFor(q));
   if (my !== token) return;
   // peu de résultats qui ressemblent : on tente le rattrapage des fautes
-  if (!cur.eds.some(e => e.score >= 0.75)) {
-    const more = rescueFor(q); if (more.length) await run(more); if (my !== token) return;
-    // le rattrapage a trouvé un titre proche : on relance les bases avec ce titre-là (« leviatan » -> « leviathan »)
-    const best = cur.eds.find(e => e.score >= 0.6);
+  if (!cur.eds.some(e => e.score >= 0.75)) { const more = rescueFor(q); if (more.length) await run(more); if (my !== token) return; }
+  {
+    // le meilleur résultat porte un nom proche mais différent (« leviatan » -> « Leviathan ») : on relance avec ce nom-là
+    const qs = q.sig.join(' '), exact = cur.eds.some(e => fuzzyScore(qs, baseName(e.serie)) === 1);
+    const typing = e => q.partial && parseQuery(baseName(e.serie) + ' ').sig.join(' ').startsWith(qs);   // mot pas fini : ce n'est pas une faute
+    const best = !exact && cur.eds.find(e => e.score >= 0.6 && e.tomes.size && !typing(e) && fuzzyScore(qs, baseName(e.serie)) < 1);
     const fixed = best && parseQuery(baseName(best.serie) + ' ');
     if (fixed && fixed.sig.join(' ') !== q.sig.join(' ') && fixed.sig.length <= q.sig.length + 1) {
       cur.fixed = baseName(best.serie);
@@ -203,7 +228,7 @@ export async function titleSearch(text) {
     rememberSeries(cur.eds.slice(0, 10).map(e => e.serie));
     if (!cur.eds.some(e => e.score >= 0.75)) { const d = didYouMean(text); if (d && !cur.eds.some(e => norm(e.serie) === norm(d))) cur.dym = d; }
     renderResults();
-    if (cur.quota) toast('Google Books limite les recherches pour le moment : réessaie un peu plus tard.');
+
   }
 }
 let liveT = null;
