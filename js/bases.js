@@ -63,7 +63,10 @@ function parseBnfRecord(rec) {
 }
 export async function bnf(cql, max = 5, start = 1) {
   const url = 'https://catalogue.bnf.fr/api/SRU?version=1.2&operation=searchRetrieve&recordSchema=unimarcXchange&maximumRecords=' + max + '&startRecord=' + start + '&query=' + encodeURIComponent(cql);
-  const xml = new DOMParser().parseFromString(await getText(url), 'application/xml');
+  // la BnF est parfois lente : 15 s d'attente, et un second essai si la première tentative échoue
+  let txt;
+  try { txt = await getText(url, 15000); } catch { await new Promise(r => setTimeout(r, 800)); txt = await getText(url, 15000); }
+  const xml = new DOMParser().parseFromString(txt, 'application/xml');
   return [...xml.getElementsByTagNameNS('*', 'record')].filter(r => r.getElementsByTagNameNS('*', 'datafield').length && !r.getElementsByTagNameNS('*', 'record').length).map(parseBnfRecord);
 }
 // Google Books

@@ -212,8 +212,11 @@ function renderResults() {
   }).join('');
   const more = !cur.more && eds.length > LIMIT ? `<button type="button" class="res more-res" data-more>Afficher les ${eds.length - LIMIT} autres éditions</button>` : '';
   const quota = cur.quota || !googleOk() ? `<p class="res-note">Google Books limite les recherches pour le moment : résultats de la BnF seulement, pendant quelques minutes.${S.gkey ? '' : ' Astuce : une clé Google Books gratuite (Réglages → Collection) évite la plupart de ces limites.'}</p>` : '';
+  const lost = cur.lost.size && !pending.size ? `<p class="res-note">${esc([...cur.lost].join(' et '))} n’a pas répondu à temps : résultats peut-être incomplets. Appuie sur Entrée pour relancer la recherche.</p>` : '';
   const empty = !all.length && !pending.size ? `<p class="res-empty muted">${cur.failed ? 'Recherche impossible pour le moment (réseau ?). Réessaie dans un instant.' : 'Vérifie l’orthographe, essaie un seul mot du titre ou le nom de l’auteur, ou crée la fiche à la main.'}</p>` : '';
-  $('#res-list').innerHTML = quota + dym + chips + rows + more + empty;
+  // d'où viennent les résultats (aide à comprendre un résultat manquant)
+  const src = !pending.size && Object.keys(cur.got).length ? `<p class="res-src">Sources : ${Object.entries(cur.got).map(([k, v]) => `${esc(k)} ${v} fiche${v > 1 ? 's' : ''}`).join(' · ')}${[...cur.lost].map(k => ` · ${esc(k)} : pas de réponse`).join('')}</p>` : '';
+  $('#res-list').innerHTML = quota + lost + dym + chips + rows + more + empty + src;
 }
 
 /* ----- lancement d'une recherche ----- */
@@ -222,9 +225,9 @@ export async function titleSearch(text) {
   if (!q.sig.length) return;
   const my = ++token, ck = q.sig.join(' ') + (q.partial ? '…' : '');
   $('#results').hidden = false;
-  cur = { q, eds: [], kind: 'Tout', more: false, pending: new Set(), failed: false, dym: null };
+  cur = { q, eds: [], kind: 'Tout', more: false, pending: new Set(), failed: false, dym: null, lost: new Set(), got: {} };
   const hit = cache.get(ck);
-  if (hit && Date.now() - hit.t < 10 * 60e3) { cur.eds = editions(hit.records, q); finish(hit.records); return; }
+  if (hit && Date.now() - hit.t < 10 * 60e3) { cur.got = { ...(hit.got || {}) }; cur.eds = editions(hit.records, q); finish(hit.records); return; }
   const records = new Map();
   const add = list => {
     for (const r of list) {
@@ -238,8 +241,11 @@ export async function titleSearch(text) {
     srcs.forEach(([n]) => cur.pending.add(n));
     let ok = 0;
     await Promise.all(srcs.map(async ([n, f]) => {
-      try { const r = await f(); if (my !== token) return; add(r); ok++; }
-      catch (e) { if (/429|403/.test(e.message) && n === 'Google Books') { googleRest = Date.now() + 3 * 60e3; if (my === token) cur.quota = true; } }
+      try { const r = await f(); if (my !== token) return; add(r); ok++; cur.got[n] = (cur.got[n] || 0) + r.length; }
+      catch (e) {
+        if (/429|403/.test(e.message) && n === 'Google Books') { googleRest = Date.now() + 3 * 60e3; if (my === token) cur.quota = true; }
+        else if (my === token) cur.lost.add(n);   // pas de réponse (délai dépassé, réseau…) : résultats peut-être incomplets
+      }
       finally {
         if (my !== token) return;
         if (!srcs.some(([m, g]) => m === n && g !== f && !g.done)) cur.pending.delete(n);
@@ -266,7 +272,7 @@ export async function titleSearch(text) {
     }
   }
   cur.failed = !ok && !records.size;
-  if (records.size) { cache.set(ck, { t: Date.now(), records: [...records.values()] }); if (cache.size > 20) cache.delete(cache.keys().next().value); }
+  if (records.size && !cur.lost.size) { cache.set(ck, { t: Date.now(), records: [...records.values()], got: { ...cur.got } }); if (cache.size > 20) cache.delete(cache.keys().next().value); }
   finish([...records.values()]);
   function finish(list) {
     cur.pending.clear();
