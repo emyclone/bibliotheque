@@ -9,8 +9,12 @@ import {
 /* ================= outils ================= */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
-const euro = n => (typeof n === 'number' && isFinite(n)) ? n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' }) : '';
+const normRaw = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+// mémorisé : les mêmes noms de série reviennent des milliers de fois par affichage
+const normMemo = new Map();
+const norm = s => { const k = String(s ?? ''); let v = normMemo.get(k); if (v === undefined) { if (normMemo.size > 50000) normMemo.clear(); v = normRaw(k); normMemo.set(k, v); } return v; };
+const EURO = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }); // créé une seule fois (toLocaleString le recrée à chaque appel)
+const euro = n => (typeof n === 'number' && isFinite(n)) ? EURO.format(n) : '';
 const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : null; };
 // formats habituels (pas des éditions spéciales)
 const STD_VERSIONS = new Set(['normale', 'broche', 'relie', 'poche']);
@@ -60,7 +64,6 @@ let unsubItems = null, unsubCols = null, unsubCats = null;
 let cats = new Map();      // listes de tomes par série (catalogue)
 const fetching = new Set();
 let filterType = 'Tous', search = '';
-const open = new Set();
 let lot = [];             // livres scannés en attente
 let form = { mode: 'new', id: null, lid: null };
 
@@ -98,10 +101,11 @@ onAuthStateChanged(auth, user => {
 function selectCollection(c) {
   const changed = !col || col.id !== c.id;
   col = c;
+  if (changed) watchIcon(c.id);
   store.set('col-' + me.uid, c.id);
   show('#app');
   $('#col-name').textContent = c.nom || 'Ma bibliothèque';
-  applyIcon(c.icone || null, c.nom); store.set('icone', { cfg: c.icone || null, nom: c.nom });
+  refreshIcon();
   if (!types().includes(filterType) && filterType !== 'Tous') filterType = 'Tous';
   renderTypes(); renderSettings();
   if (changed) {
@@ -157,7 +161,15 @@ const itemsRef = () => collection(fs, 'collections', col.id, 'items');
 
 /* ================= regroupement ================= */
 function mostCommon(arr) { const c = new Map(); let best = '', bn = 0; for (const a of arr) { if (!a) continue; const n = (c.get(a) || 0) + 1; c.set(a, n); if (n > bn) { bn = n; best = a; } } return best; }
+// recalculé seulement quand les livres ou les listes de tomes changent (nouvel instantané Firestore)
+let gCache = null;
 function groups() {
+  if (gCache && gCache.items === items && gCache.cats === cats) return gCache.out;
+  const out = buildGroups();
+  gCache = { items, cats, out };
+  return out;
+}
+function buildGroups() {
   const m = new Map();
   for (const it of items) { const k = norm(it.serie) || '~'; if (!m.has(k)) m.set(k, { key: k, all: [] }); m.get(k).all.push(it); }
   const out = [];
@@ -291,12 +303,19 @@ const findGroup = (serie, fuzzy = true) => {
   const gs = groups();
   return gs.find(g => g.key === k) || (fuzzy ? gs.filter(g => similar(g.serie, serie)).sort((a, b) => b.items.length - a.items.length)[0] : null) || null;
 };
+let dupCache = null;
+const dupBucket = n => { const x = norm(n).replace(/ /g, ''); return x.length < 6 ? 'court:' + x : x.slice(0, 3) + '|' + x.slice(-3); };
 function duplicatePairs() {
-  const gs = groups().filter(g => g.all.length), ign = new Set(store.get('ign-' + (col?.id || ''), [])), out = [];
-  for (let i = 0; i < gs.length; i++) for (let j = i + 1; j < gs.length; j++) {
-    const a = gs[i], b = gs[j], key = [a.key, b.key].sort().join('|');
+  const all = groups(), ignList = store.get('ign-' + (col?.id || ''), []), ik = ignList.join('§');
+  if (dupCache && dupCache.gs === all && dupCache.ik === ik) return dupCache.out;
+  const gs = all.filter(g => g.all.length), ign = new Set(ignList), out = [];
+  const buckets = new Map();
+  for (const g of gs) { const k = dupBucket(g.serie); if (!buckets.has(k)) buckets.set(k, []); buckets.get(k).push(g); }
+  for (const bs of buckets.values()) for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
+    const a = bs[i], b = bs[j], key = [a.key, b.key].sort().join('|');
     if (!ign.has(key) && similar(a.serie, b.serie)) { const [big, small] = a.items.length >= b.items.length ? [a, b] : [b, a]; out.push({ big, small, key }); }
   }
+  dupCache = { gs: all, ik, out };
   return out;
 }
 
@@ -312,12 +331,6 @@ function verChip(it) {
   const bits = [v, it.retire ? it.retire : (V('S_price') && view.cvsize !== 's' ? euro(it.prix) : '')].filter(Boolean);
   const tip = [v, euro(it.prix), it.retire, it.prete ? 'Prêté' + (it.pretA ? ' à ' + it.pretA : '') : '', it.lu ? 'Lu' : ''].filter(Boolean).join(' · ');
   return `<button type="button" class="vs${isSpecial(v) ? ' special' : ''}${it.retire ? ' ret' : ''}${it.prete ? ' loan' : ''}" data-id="${esc(it.id)}" title="${esc(tip + ' — ouvrir la fiche')}">${esc(bits.join(' '))}</button>`;
-}
-function verBtn(it) {
-  const v = it.version || 'Normale';
-  const tags = [it.retire || '', it.prete ? 'Prêté' + (it.pretA ? ' à ' + it.pretA : '') : '', it.lu && !it.retire ? 'Lu' : ''].filter(Boolean);
-  const sub = [it.retire || !V('S_price') ? '' : euro(it.prix), ...tags].filter(Boolean).join(' · ') || 'Modifier';
-  return `<button type="button" class="v${isSpecial(v) ? ' special' : ''}${it.retire ? ' ret' : ''}${it.prete ? ' loan' : ''}" data-id="${esc(it.id)}"><strong>${esc(v)}</strong><small>${esc(sub)}</small></button>`;
 }
 function render() {
   const gs = groups();
@@ -349,9 +362,6 @@ function render() {
   setCvClass($('#list'));
   $('#list').innerHTML = shown.map(g => {
     const nb = [...g.tomes.keys()].filter(k => k !== null).length + (g.tomes.has(null) ? 1 : 0);
-    const count = g.cat?.tomes?.length && g.total ? `${nb} / ${g.total} tomes` : `${nb} tome${nb > 1 ? 's' : ''}`;
-    const suivie = !g.items.length ? `<span class="type" style="background:transparent;color:inherit;border:1.5px solid currentColor${V('L_type') ? ';margin-inline-start:6px' : ''}">Suivie</span>` : '';
-    const meta = [V('L_count') ? count : '', V('L_count') && g.special ? `${g.special} version${g.special > 1 ? 's' : ''} spéciale${g.special > 1 ? 's' : ''}` : '', V('L_value') && g.value ? euro(g.value) : ''].filter(Boolean).join(' · ');
     const first = [...g.items].sort((a, b) => (a.tome ?? 1e9) - (b.tome ?? 1e9) || (isSpecial(a.version) ? 1 : 0) - (isSpecial(b.version) ? 1 : 0))[0] || { ean: g.cat?.tomes?.[0]?.ean, couv: '' };
     const tot = Math.max(g.total, nb) || nb;
     const pOwn = tot ? Math.round(100 * (nb - g.readT) / tot) : 0, pRead = tot ? Math.round(100 * g.readT / tot) : 0;
@@ -654,24 +664,49 @@ async function applyIcon(cfg, nom) {
 }
 // icône de la dernière visite, affichée dès l'ouverture (avant la connexion)
 { const last = store.get('icone', null); if (last) applyIcon(last.cfg, last.nom); }
+// L'icône est rangée à part (collections/{id}/meta/icone) : une image pèse jusqu'à 150 Ko
+// et ne doit pas être rechargée à chaque modification de la collection.
+// Ancien emplacement (champ « icone » de la collection) : lu tant que le nouveau n'existe pas, puis recopié.
+let iconMeta, unsubIcon = null;
+const iconRef = id => doc(fs, 'collections', id || col.id, 'meta', 'icone');
+const curIcon = () => iconMeta !== undefined ? iconMeta : (col?.icone || null);
+function refreshIcon() {
+  if (!col) return;
+  applyIcon(curIcon(), col.nom); store.set('icone', { cfg: curIcon(), nom: col.nom });
+  if ($('#settings')?.open) renderIconSettings();
+}
+function watchIcon(id) {
+  unsubIcon && unsubIcon(); iconMeta = undefined;
+  unsubIcon = onSnapshot(iconRef(id), snap => {
+    if (snap.exists()) iconMeta = snap.data().cfg || null;
+    else {
+      iconMeta = undefined;
+      if (!snap.metadata.fromCache && col?.id === id && col.icone) setDoc(iconRef(id), { cfg: col.icone }).then(() => updateDoc(doc(fs, 'collections', id), { icone: null })).catch(() => {});
+    }
+    refreshIcon();
+  }, () => {});
+}
 function renderIconSettings() {
-  const c = col?.icone || IC_DEFAULT;
+  const c = curIcon() || IC_DEFAULT;
   paintHanko($('#ic-prev'), c);
   $('#ic-txt').value = c.mode === 'texte' ? (c.texte || '') : '';
   $('#ic-cols').innerHTML = IC_COLORS.map(k => `<button type="button" class="sw" data-col="${k}" style="background:${k}" aria-label="Couleur ${k}" aria-pressed="${c.mode === 'texte' && (c.fond || IC_DEFAULT.fond) === k}"></button>`).join('');
 }
-function saveIcon(cfg) { updateDoc(colRef(), { icone: cfg }).then(() => stNote(cfg ? 'Icône mise à jour.' : 'Icône par défaut remise.')).catch(e => stNote('Erreur : ' + e.code)); }
-$('#ic-txt').addEventListener('change', () => { const t = $('#ic-txt').value.trim(); const c = col?.icone?.mode === 'texte' ? col.icone : IC_DEFAULT; saveIcon({ mode: 'texte', texte: t || IC_DEFAULT.texte, fond: c.fond || IC_DEFAULT.fond }); });
-$('#ic-cols').addEventListener('click', e => { const b = e.target.closest('[data-col]'); if (!b) return; const c = col?.icone?.mode === 'texte' ? col.icone : IC_DEFAULT; saveIcon({ mode: 'texte', texte: $('#ic-txt').value.trim() || c.texte || IC_DEFAULT.texte, fond: b.dataset.col }); });
+function saveIcon(cfg) {
+  setDoc(iconRef(), { cfg }).then(() => { stNote(cfg ? 'Icône mise à jour.' : 'Icône par défaut remise.'); if (col.icone) updateDoc(colRef(), { icone: null }).catch(() => {}); }).catch(e => stNote('Erreur : ' + e.code));
+}
+$('#ic-txt').addEventListener('change', () => { const t = $('#ic-txt').value.trim(); const c = curIcon()?.mode === 'texte' ? curIcon() : IC_DEFAULT; saveIcon({ mode: 'texte', texte: t || IC_DEFAULT.texte, fond: c.fond || IC_DEFAULT.fond }); });
+$('#ic-cols').addEventListener('click', e => { const b = e.target.closest('[data-col]'); if (!b) return; const c = curIcon()?.mode === 'texte' ? curIcon() : IC_DEFAULT; saveIcon({ mode: 'texte', texte: $('#ic-txt').value.trim() || c.texte || IC_DEFAULT.texte, fond: b.dataset.col }); });
 $('#ic-img-btn').addEventListener('click', () => $('#ic-file').click());
 $('#ic-file').addEventListener('change', async () => {
   const f = $('#ic-file').files[0]; $('#ic-file').value = ''; if (!f) return;
   try {
     const bmp = await createImageBitmap(f);
-    const side = Math.min(bmp.width, bmp.height), c = document.createElement('canvas'); c.width = c.height = 512;
-    c.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 512, 512);
+    // 384 px suffisent pour l'icône (affichée au plus en 512 px), et la limite passe de 400 à 150 Ko
+    const side = Math.min(bmp.width, bmp.height), c = document.createElement('canvas'); c.width = c.height = 384;
+    c.getContext('2d').drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 384, 384);
     let q = 0.85, data = c.toDataURL('image/jpeg', q);
-    while (data.length > 400000 && q > 0.4) { q -= 0.15; data = c.toDataURL('image/jpeg', q); }
+    while (data.length > 150000 && q > 0.4) { q -= 0.15; data = c.toDataURL('image/jpeg', q); }
     saveIcon({ mode: 'image', img: data });
   } catch { stNote('Impossible de lire cette image.'); }
 });
@@ -685,12 +720,29 @@ const SORTS = {
   valeur: (a, b) => b.value - a.value,
   alire: (a, b) => b.unread - a.unread,
 };
+// textes normalisés d'une série et de ses livres, calculés une fois par instantané
+const hayCache = new WeakMap();
+function groupHay(g) {
+  let h = hayCache.get(g); if (h) return h;
+  const txt = t => { const n = norm(t); return { n, w: n.split(' ').filter(Boolean) }; };
+  const seen = new Set(), its = [];
+  for (const i of g.all || []) { const t = [i.serie, i.auteur, i.editeur, i.titre, i.version].join(' '); if (!seen.has(t)) { seen.add(t); its.push(txt(t)); } }
+  h = { main: txt([g.serie, g.auteur, g.editeur].join(' ')), its };
+  hayCache.set(g, h); return h;
+}
+let visCache = null;
 function visibleGroups(gs = groups()) {
-  const q = norm(search);
+  const sig = [search, filterType, !!view.unread, view.sort || 'az'].join('§');
+  if (visCache && visCache.gs === gs && visCache.sig === sig) return visCache.out.slice();
+  const q = norm(search), qws = q.split(' ').filter(w => w && !STOP.has(w));
+  const fz = h => qws.length ? qws.reduce((sum, w) => sum + wordScore(w, h.w), 0) / qws.length : 0;
+  const hit = h => h.n.includes(q) || fz(h) >= 0.75;
   const list = gs.filter(g => (filterType === 'Tous' || g.type === filterType) && (!view.unread || g.unread > 0) &&
-    (!q || norm([g.serie, g.auteur, g.editeur].join(' ')).includes(q) || fuzzyScore(search, [g.serie, g.auteur, g.editeur].join(' ')) >= 0.75 || g.all?.some(i => { const t = [i.serie, i.auteur, i.editeur, i.titre, i.version].join(' '); return norm(t).includes(q) || fuzzyScore(search, t) >= 0.75; })));
+    (!q || (h => hit(h.main) || h.its.some(hit))(groupHay(g))));
   const cmp = SORTS[view.sort] || SORTS.az;
-  return list.sort((a, b) => cmp(a, b) || SORTS.az(a, b));
+  const out = list.sort((a, b) => cmp(a, b) || SORTS.az(a, b));
+  visCache = { gs, sig, out };
+  return out.slice();
 }
 $('#sort').addEventListener('change', () => { view = { ...view, sort: $('#sort').value }; saveView(); });
 $('#only-unread').addEventListener('click', () => { view = { ...view, unread: !view.unread }; saveView(); });
@@ -1261,7 +1313,6 @@ $('#lot-save').addEventListener('click', async () => {
       for (const e of ready.slice(i, i + 400)) batch.set(doc(itemsRef()), { ...cleanItem(e.data), ajout: Date.now(), maj: Date.now(), par: me.email });
       batch.commit().catch(err => toast('Erreur d’enregistrement (' + err.code + ').'));
     }
-    ready.forEach(e => open.add(norm(e.data.serie)));
     const ids = new Set(ready.map(e => e.lid));
     lot = lot.filter(e => !ids.has(e.lid)); saveLot(); renderLot();
     toast(`${ready.length} livre${ready.length > 1 ? 's' : ''} ajouté${ready.length > 1 ? 's' : ''} à la collection.`);
@@ -1355,7 +1406,6 @@ function saveForm() {
       setDoc(doc(itemsRef()), { ...o, ajout: Date.now(), maj: Date.now(), par: me.email }).catch(err => toast('Erreur d’enregistrement (' + err.code + ').'));
       if (form.mode === 'lot') { lot = lot.filter(l => l.lid !== form.lid); saveLot(); renderLot(); }
     }
-    open.add(norm(o.serie));
   }
   return o;
 }
@@ -1492,13 +1542,34 @@ $('#bar').addEventListener('submit', e => {
   if (exact) { $('#q').value = ''; search = ''; location.hash = 'serie-' + exact.slug; return; }
   titleSearch(v);
 });
+let typeT = null;
 $('#q').addEventListener('input', () => {
   const v = $('#q').value; search = /^\d[\d\s-]*$/.test(v.trim()) ? '' : v;
   if (search.trim() && !onList()) { history.pushState(null, '', '#series'); window.scrollTo(0, 0); }
-  render();
+  // on attend une courte pause dans la frappe avant de refaire la liste
+  clearTimeout(typeT);
+  if (!search.trim()) render(); else typeT = setTimeout(render, 120); // vider la recherche : liste complète tout de suite
 });
 $('#new-btn').addEventListener('click', () => openForm({}));
 $('#types').addEventListener('click', e => { const b = e.target.closest('[data-type]'); if (!b) return; filterType = b.dataset.type; render(); });
+// déplace la liste des tomes d'une série vers son nouveau nom (et la fusionne si la série d'arrivée en a déjà une)
+// réserve une adresse de série quelques secondes, le temps que les écritures arrivent
+function holdSlug(sl) { if (justCreated.has(sl)) return; justCreated.add(sl); setTimeout(() => { justCreated.delete(sl); render(); }, 8000); }
+async function moveCatalogue(fromSlug, toSlug, serie) {
+  if (!fromSlug || !toSlug || fromSlug === toSlug) return;
+  const a = cats.get(fromSlug); if (!a) return;
+  const b = cats.get(toSlug);
+  const byT = new Map((a.tomes || []).map(x => [x.t, x]));
+  for (const x of b?.tomes || []) { const old = byT.get(x.t); byT.set(x.t, old ? { ...old, ...Object.fromEntries(Object.entries(x).filter(([, v]) => v !== '' && v !== null && v !== undefined)) } : x); }
+  const merged = { ...a, ...(b || {}), serie, tomes: [...byT.values()].sort((x, y) => (x.t ?? 1e9) - (y.t ?? 1e9)), maj: Math.max(a.maj || 0, b?.maj || 0) };
+  if (a.suivie || b?.suivie) merged.suivie = true;
+  if (a.achatsMasque || b?.achatsMasque) merged.achatsMasque = true;
+  holdSlug(toSlug); // évite de relancer une recherche des tomes pendant le déplacement
+  const bt = writeBatch(fs);
+  bt.set(doc(fs, 'collections', col.id, 'catalogue', toSlug), merged);
+  bt.delete(doc(fs, 'collections', col.id, 'catalogue', fromSlug));
+  await bt.commit().catch(err => toast('Liste des tomes non déplacée (' + err.code + ').'));
+}
 async function renameSeries(fromKey, fields) {
   const g = groups().find(x => x.key === fromKey); if (!g) return 0;
   for (let i = 0; i < g.all.length; i += 400) {
@@ -1512,8 +1583,10 @@ $('#dups-list').addEventListener('click', async e => {
   const m = e.target.closest('[data-merge]');
   if (m) {
     const into = groups().find(x => x.key === m.dataset.into); if (!into) return;
+    const from = groups().find(x => x.key === m.dataset.merge);
+    if (from) moveCatalogue(from.slug, into.slug, into.serie);
     const n = await renameSeries(m.dataset.merge, { serie: into.serie, ...(into.auteur ? { auteur: into.auteur } : {}), ...(into.editeur ? { editeur: into.editeur } : {}), type: into.type });
-    open.add(into.key); toast(`${n} livre${n > 1 ? 's' : ''} déplacé${n > 1 ? 's' : ''} dans « ${into.serie} ».`);
+    toast(`${n} livre${n > 1 ? 's' : ''} déplacé${n > 1 ? 's' : ''} dans « ${into.serie} ».`);
     return;
   }
   const ig = e.target.closest('[data-ign]');
@@ -1541,9 +1614,12 @@ $('#sr-form').addEventListener('submit', async e => {
     $('#serie-dlg').close(); toast('Série modifiée.'); render(); return;
   }
   const target = findGroup(serie, false);
+  const finalSerie = target && target.key !== serieKey ? target.serie : serie, newSlug = slug(norm(finalSerie));
+  // on reste sur la page de la série, sous sa nouvelle adresse
+  if (currentSlug() && cur && newSlug !== cur.slug) { holdSlug(newSlug); history.replaceState(null, '', '#serie-' + newSlug); }
+  if (cur) moveCatalogue(cur.slug, newSlug, finalSerie);
   const n = await renameSeries(serieKey, { serie: target && target.key !== serieKey ? target.serie : serie, auteur: $('#sr-auteur').value.trim(), editeur: $('#sr-editeur').value.trim(), type: $('#sr-type').value });
-  open.add(norm(serie)); $('#serie-dlg').close();
-  if (currentSlug()) history.replaceState(null, '', '#serie-' + slug(norm(target && target.key !== serieKey ? target.serie : serie)));
+  $('#serie-dlg').close();
   toast(target && target.key !== serieKey ? `Séries fusionnées dans « ${target.serie} » (${n} livre${n > 1 ? 's' : ''} déplacé${n > 1 ? 's' : ''}).` : `Série modifiée (${n} livre${n > 1 ? 's' : ''}).`);
 });
 let srArm = null;
@@ -1598,7 +1674,11 @@ function renderSettings() {
   if (!col) return;
   renderIconSettings();
   $('#st-name').value = col.nom || '';
-  $('#st-members').innerHTML = (col.members || []).map(m => `<span class="pill">${esc(m)}${m !== me.email.toLowerCase() ? `<button type="button" data-unmail="${esc(m)}" aria-label="Retirer ${esc(m)}">×</button>` : ' (toi)'}</span>`).join('');
+  // seule la personne qui a créé la collection peut ajouter ou retirer des personnes (règle Firebase)
+  const isOwner = col.owner === me.uid;
+  $('#st-members').innerHTML = (col.members || []).map(m => `<span class="pill">${esc(m)}${m === me.email.toLowerCase() ? ' (toi)' : isOwner ? `<button type="button" data-unmail="${esc(m)}" aria-label="Retirer ${esc(m)}">×</button>` : ''}</span>`).join('');
+  $('#st-mail-line').hidden = !isOwner;
+  $('#st-mem-hint').textContent = isOwner ? 'Chaque personne se connecte avec son compte Google. Ajoute son adresse Gmail exacte.' : 'Seule la personne qui a créé cette collection peut ajouter ou retirer des personnes.';
   $('#st-versions').innerHTML = versions().map(v => `<span class="pill">${esc(v)}<button type="button" data-unver="${esc(v)}" aria-label="Retirer la version ${esc(v)}">×</button></span>`).join('');
   $('#st-types').innerHTML = types().map(t => `<span class="pill">${esc(t)}<button type="button" data-untype="${esc(t)}" aria-label="Retirer le type ${esc(t)}">×</button></span>`).join('');
   $('#st-switch').innerHTML = cols.map(c => `<option value="${esc(c.id)}" ${c.id === col.id ? 'selected' : ''}>${esc(c.nom || 'Sans nom')}</option>`).join('');
