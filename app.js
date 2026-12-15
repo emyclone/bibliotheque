@@ -108,10 +108,12 @@ function selectCollection(c) {
     unsubItems && unsubItems(); unsubCats && unsubCats();
     cats = new Map();
     view = store.get('view-' + me.uid + '-' + c.id, {});
+    applyTheme(view.theme || store.get('theme', 'auto'));
     unsubPrefs && unsubPrefs();
     unsubPrefs = onSnapshot(doc(fs, 'collections', c.id, 'prefs', me.uid), snap => {
       if (snap.metadata.hasPendingWrites) return;
       view = (snap.exists() ? snap.data()?.view : null) || {};
+      applyTheme(view.theme);
       store.set('view-' + me.uid + '-' + c.id, view);
       render(); renderView();
     }, () => {});
@@ -430,6 +432,49 @@ function renderStats() {
   const nUp = gs.reduce((n, g) => n + (g.upcoming?.length || 0), 0);
   $('#stp-ach').innerHTML = `<a class="btn" href="#achats">Voir la liste d'achats${nUp ? ` · ${nUp} tome${nUp > 1 ? 's' : ''} à paraître` : ''}</a>`;
 }
+/* ================= accueil ================= */
+function renderHome() {
+  const gs = groups(), act = active();
+  const value = act.reduce((s2, i) => s2 + (typeof i.prix === 'number' ? i.prix : 0), 0);
+  const toRead = gs.reduce((n, g) => n + g.unread, 0);
+  const { up, miss } = achatsData();
+  const missN = miss.reduce((n, m) => n + m.ts.length, 0);
+  const loans = act.filter(i => i.prete).length;
+  $('#hp-empty').hidden = !!gs.length; $('#hp-full').hidden = !gs.length;
+  if (!gs.length) return;
+  $('#hp-kpi').innerHTML = [[act.length, 'livres'], [gs.length, 'séries'], [euro(value) || '0 €', 'valeur'], [toRead, 'à lire']].map(([v, l]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+  const tiles = [
+    ['#series', 'Mes séries', `${gs.length} série${gs.length > 1 ? 's' : ''}`, '<path d="M4 4h4v16H4zM10 4h4v16h-4zM16.5 4.5l3.8 1-3.9 15-3.8-1z"/>'],
+    ['#achats', 'À acheter', [up.length ? `${up.length} à paraître` : '', missN ? `${missN} manquant${missN > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ') || 'Rien pour l’instant', '<path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2"/><circle cx="9.5" cy="20" r="1.4"/><circle cx="17" cy="20" r="1.4"/>'],
+    ['#stats', 'Statistiques', `${pct(gs.reduce((n, g) => n + g.readT, 0), gs.reduce((n, g) => n + g.tomes.size, 0))} % lus`, '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'],
+    loans ? ['loans', 'Livres prêtés', `${loans} en cours`, '<path d="M7 7h10v10M17 7 7 17"/>'] : null
+  ].filter(Boolean);
+  $('#hp-tiles').innerHTML = tiles.map(([h, t, sub, ic]) => `${h === 'loans' ? '<button type="button" class="hcard" id="hp-loans">' : `<a class="hcard" href="${h}">`}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ic}</svg><span><b>${esc(t)}</b><small>${esc(sub)}</small></span><i aria-hidden="true">›</i>${h === 'loans' ? '</button>' : '</a>'}`).join('');
+  // derniers ajouts
+  const recent = act.filter(i => i.ajout).sort((a, b) => b.ajout - a.ajout).slice(0, 12);
+  $('#hp-recent-w').hidden = !recent.length;
+  $('#hp-recent').innerHTML = recent.map(i => { const g = findGroup(i.serie, false); return `<a class="rc" href="#serie-${esc(g?.slug || slug(norm(i.serie)))}" title="${esc(i.serie + (typeof i.tome === 'number' ? ' T' + i.tome : '') + ' · ' + (i.version || 'Normale'))}">${coverHtml(itemCover(i, g), typeof i.tome === 'number' ? 'T' + i.tome : '—')}<span class="rc-n">${esc(i.serie)}</span><span class="rc-t">${typeof i.tome === 'number' ? 'T' + esc(i.tome) : ''}${isSpecial(i.version) ? ' · ' + esc(i.version) : ''}</span></a>`; }).join('');
+  // prochaines sorties
+  $('#hp-up').innerHTML = up.length ? up.slice(0, 4).map(({ g, x }) => `<a class="up" href="#serie-${esc(g.slug)}"><span class="up-d">${esc(fmtSortie(x.sortie))}</span><span class="up-n"><b>${esc(g.serie)}</b> — T${esc(x.t)}</span><span class="up-p">${x.prix || g.prix ? esc(euro(x.prix ?? g.prix)) : ''}</span></a>`).join('') + (up.length > 4 ? `<a class="linkb" href="#achats">Voir les ${up.length} sorties</a>` : '')
+    : '<p class="muted">Aucune sortie annoncée pour l’instant.</p>';
+  // à lire
+  const unread = gs.filter(g => g.unread).sort((a, b) => b.unread - a.unread).slice(0, 5);
+  $('#hp-read-w').hidden = !unread.length;
+  $('#hp-read').innerHTML = unread.map(g => `<a class="up" href="#serie-${esc(g.slug)}"><span class="up-n"><b>${esc(g.serie)}</b></span><span class="up-p">${g.unread} à lire</span></a>`).join('');
+}
+document.addEventListener('click', e => { if (e.target.closest('#hp-loans')) { history.pushState(null, '', '#series'); render(); $('#loans').hidden = false; $('#loans').scrollIntoView({ block: 'nearest' }); } });
+function scrollRecent(dir) { const r = $('#hp-recent'); r.scrollBy({ left: dir * r.clientWidth * 0.8, behavior: 'smooth' }); }
+$('#hp-prev').addEventListener('click', () => scrollRecent(-1));
+$('#hp-next').addEventListener('click', () => scrollRecent(1));
+$('#hp-recent').addEventListener('keydown', e => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); scrollRecent(e.key === 'ArrowLeft' ? -1 : 1); } });
+
+/* ================= thème ================= */
+function applyTheme(t) {
+  const r = document.documentElement; r.classList.remove('t-light', 't-dark');
+  if (t === 'light' || t === 'dark') r.classList.add('t-' + t);
+  store.set('theme', t || 'auto');
+}
+
 /* ================= à acheter : à paraître + manquants ================= */
 const MOIS_L = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 function achatsData() {
@@ -495,7 +540,7 @@ function achatsText() {
 $('#ach-tabs').addEventListener('click', e => { const b = e.target.closest('[data-at]'); if (!b) return; view = { ...view, achTab: b.dataset.at }; saveView(); });
 $('#ach-sort').addEventListener('change', () => { view = { ...view, achTri: $('#ach-sort').value }; saveView(); });
 $('#ach-suiv').addEventListener('change', () => { view = { ...view, achSuivies: $('#ach-suiv').checked }; saveView(); });
-$('#ach-back').addEventListener('click', () => goHome(false));
+$('#ach-back').addEventListener('click', () => goList());
 $('#ach-copy').addEventListener('click', async () => {
   const t = achatsText();
   try { await navigator.clipboard.writeText(t); toast('Liste copiée : colle-la dans un message ou une note.'); }
@@ -517,23 +562,51 @@ $('#ach').addEventListener('click', e => {
 });
 
 let checking = null;
-$('#stp-check').addEventListener('click', async () => {
+const fmtDur = sec => sec < 60 ? `${Math.max(1, Math.round(sec))} s` : `${Math.round(sec / 60)} min`;
+function renderCheck(msg) {
+  const c = checking;
+  const on = !!c;
+  for (const b of document.querySelectorAll('[data-check]')) { b.textContent = on ? 'Arrêter la vérification' : 'Vérifier les nouveautés'; b.classList.toggle('danger', on); }
+  let html = '';
+  if (on) {
+    const done = c.i, p = Math.round(100 * done / c.n);
+    const per = done ? (Date.now() - c.t0) / done / 1000 : 2.4;
+    html = `<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="${c.n}" aria-valuenow="${done}" aria-label="Vérification des nouveautés"><i style="width:${p}%"></i></div>
+      <p class="prog-t"><b>${done} / ${c.n} séries</b> · ${esc(c.cur || '')}${c.n - done > 0 ? ` · encore ≈ ${fmtDur(per * (c.n - done))}` : ''}${c.found ? ` · <span class="ok-t">${c.found} nouveau${c.found > 1 ? 'x' : ''} tome${c.found > 1 ? 's' : ''} trouvé${c.found > 1 ? 's' : ''}</span>` : ''}</p>`;
+  } else if (msg) html = `<p class="prog-t">${msg}</p>`;
+  for (const el of document.querySelectorAll('[data-check-s]')) el.innerHTML = html || el.dataset.idle || '';
+  // bandeau en bas de l'écran quand on n'est pas sur une page qui montre la progression
+  const pill = $('#check-pill');
+  pill.hidden = !on || location.hash === '#achats' || !location.hash;
+  if (on) $('#check-pill-t').textContent = `Nouveautés : ${c.i} / ${c.n} séries${c.found ? ` · ${c.found} trouvé${c.found > 1 ? 's' : ''}` : ''}`;
+}
+async function startCheck(force = false) {
   if (checking) { checking.stop = true; return; }
   const gs = groups().filter(g => (g.items.length || g.suivie)).sort((a, b) => (a.cat?.maj || 0) - (b.cat?.maj || 0));
-  const todo = gs.filter(g => !g.cat?.maj || Date.now() - g.cat.maj > 7 * 864e5);
-  if (!todo.length) { $('#stp-check-s').textContent = 'Toutes les listes ont été vérifiées il y a moins de 7 jours.'; return; }
-  checking = { stop: false };
-  $('#stp-check').textContent = 'Arrêter';
+  const todo = force ? gs : gs.filter(g => !g.cat?.maj || Date.now() - g.cat.maj > 7 * 864e5);
+  if (!todo.length) { renderCheck(`Toutes tes listes ont été vérifiées il y a moins de 7 jours. <button type="button" class="linkb" data-force>Revérifier quand même</button>`); return; }
+  checking = { stop: false, i: 0, n: todo.length, cur: '', found: 0, newUp: 0, t0: Date.now() };
+  renderCheck();
   for (let i = 0; i < todo.length && !checking.stop; i++) {
-    $('#stp-check-s').textContent = `Vérification ${i + 1} / ${todo.length} : ${todo[i].serie}…`;
-    await fetchCatalogue(todo[i]);
+    const g = todo[i];
+    checking.cur = g.serie; checking.i = i; renderCheck();
+    const before = new Set((cats.get(g.slug)?.tomes || []).map(x => x.t));
+    await fetchCatalogue(g);
     await new Promise(r => setTimeout(r, 400));
+    const after = cats.get(g.slug)?.tomes || [];
+    checking.found += after.filter(x => !before.has(x.t)).length;
+    checking.i = i + 1; renderCheck();
   }
-  $('#stp-check-s').textContent = checking.stop ? 'Vérification arrêtée.' : `${todo.length} série${todo.length > 1 ? 's' : ''} vérifiée${todo.length > 1 ? 's' : ''}.`;
-  checking = null; $('#stp-check').textContent = 'Vérifier les nouveautés';
-  if (PAGES[location.hash]) PAGES[location.hash]();
+  const c = checking; checking = null;
+  renderCheck(`${c.stop ? 'Vérification arrêtée' : 'Vérification terminée'} : ${c.i} série${c.i > 1 ? 's' : ''} vérifiée${c.i > 1 ? 's' : ''}${c.found ? `, <span class="ok-t">${c.found} nouveau${c.found > 1 ? 'x' : ''} tome${c.found > 1 ? 's' : ''}</span>` : ', aucun nouveau tome'}.`);
+  if (PAGES[location.hash]) PAGES[location.hash](); else render();
+}
+document.addEventListener('click', e => {
+  if (e.target.closest('[data-check]')) { startCheck(); return; }
+  if (e.target.closest('[data-force]')) startCheck(true);
 });
-$('#stp-back').addEventListener('click', () => goHome(false));
+$('#check-pill-stop').addEventListener('click', () => { if (checking) checking.stop = true; });
+$('#stp-back').addEventListener('click', () => goList());
 
 /* ================= taille des couvertures ================= */
 function setCvClass(el) { el.classList.remove('cv-s', 'cv-m', 'cv-l'); el.classList.add('cv-' + (view.cvsize || 'm')); }
@@ -641,12 +714,19 @@ $('#loans-list').addEventListener('click', e => {
 });
 
 /* ================= page d'une série ================= */
-let previewG = null; const justCreated = new Set();
+let previewG = null; const justCreated = new Set(); const autoTried = new Map();
 const PAGES = { '#stats': () => renderStats(), '#achats': () => renderAchats() };
+const onHome = () => !location.hash || location.hash === '#';
+const onList = () => location.hash === '#series';
 function currentSlug() { const h = decodeURIComponent(location.hash.slice(1)); return h === 'apercu' ? '§apercu' : h.startsWith('serie-') ? h.slice(6) : null; }
 function renderSerie() {
   const page = PAGES[location.hash];
   $('#stp').hidden = location.hash !== '#stats'; $('#ach').hidden = location.hash !== '#achats';
+  $('#hp').hidden = !onHome();
+  if (onHome()) {
+    $('#sv').hidden = true; $('main').hidden = true; $('#dups').hidden = true; $('#types').hidden = true;
+    document.body.classList.remove('on-serie'); renderHome(); return;
+  }
   if (page) {
     $('#sv').hidden = true; $('main').hidden = true; $('#dups').hidden = true; $('#types').hidden = true;
     document.body.classList.add('on-serie'); page(); return;
@@ -654,7 +734,7 @@ function renderSerie() {
   const sl = currentSlug();
   const isPrev = sl === '§apercu';
   const g = isPrev ? previewG : (sl ? groups().find(x => x.slug === sl) : null);
-  if (isPrev && !previewG) { history.replaceState(null, '', location.pathname); }
+  if (isPrev && !previewG) { history.replaceState(null, '', '#series'); }
   const onPage = !!g;
   $('#sv-more').hidden = isPrev;
   document.body.classList.toggle('on-serie', onPage);
@@ -665,7 +745,7 @@ function renderSerie() {
   $('main').hidden = onPage;
   $('#dups').hidden = onPage || !duplicatePairs().length;
   $('#types').hidden = onPage;
-  if (sl && !isPrev && !g && items.length && !justCreated.has(sl)) { history.replaceState(null, '', location.pathname); }
+  if (sl && !isPrev && !g && items.length && !justCreated.has(sl)) { history.replaceState(null, '', '#series'); }
   if (!g) return;
   const catBy = new Map((g.cat?.tomes || []).map(x => [x.t, x]));
   const nums = new Set([...g.tomes.keys()].filter(k => k !== null));
@@ -728,24 +808,34 @@ function renderSerie() {
       ${row ? `<div class="tc-row">${row}</div>` : ''}
     </div>`;
   }).join('') || `<p class="muted">Aucun tome à afficher avec tes réglages d'affichage (Réglages → Affichage).</p>`;
-  if (!isPrev && navigator.onLine && !fetching.has(g.slug) && !justCreated.has(g.slug) && (!g.cat || Date.now() - (g.cat.maj || 0) > 30 * 864e5)) fetchCatalogue(g);
+  // mise à jour automatique : une seule tentative toutes les 10 minutes par série (évite une boucle si le réseau échoue)
+  if (!isPrev && navigator.onLine && !fetching.has(g.slug) && !justCreated.has(g.slug) && (!g.cat || Date.now() - (g.cat.maj || 0) > 30 * 864e5) && Date.now() - (autoTried.get(g.slug) || 0) > 10 * 60e3) {
+    autoTried.set(g.slug, Date.now()); fetchCatalogue(g);
+  }
 }
 let listScroll = 0;
-function goHome(scrollTop) {
+function goHome() {
   document.body.classList.remove('on-serie');
   $('#results').hidden = true; $('#loans').hidden = true;
   if (location.hash) history.pushState(null, '', location.pathname);
-  render(); window.scrollTo(0, scrollTop ? 0 : listScroll);
+  render(); window.scrollTo(0, 0);
+}
+function goList() {
+  document.body.classList.remove('on-serie');
+  $('#results').hidden = true; $('#loans').hidden = true;
+  if (!onList()) history.pushState(null, '', '#series');
+  render(); window.scrollTo(0, listScroll);
 }
 window.addEventListener('hashchange', () => {
   $('#sv-from').value = ''; $('#sv-to').value = '';
   render();
-  window.scrollTo(0, location.hash ? 0 : listScroll);
+  window.scrollTo(0, onList() ? listScroll : 0);
+  renderCheck();
 });
 // on mémorise la position dans la liste avant d'ouvrir une série
-document.addEventListener('click', e => { if (!location.hash && e.target.closest('#list a.head, #stats-btn, #achats-btn')) listScroll = window.scrollY; }, true);
-window.addEventListener('popstate', () => { if (!location.hash) { render(); window.scrollTo(0, listScroll); } });
-$('#home').addEventListener('click', e => { e.preventDefault(); $('#q').value = ''; search = ''; goHome(true); });
+document.addEventListener('click', e => { if (onList() && e.target.closest('#list a.head, #stats-btn, #achats-btn')) listScroll = window.scrollY; }, true);
+window.addEventListener('popstate', () => { if (onList()) { render(); window.scrollTo(0, listScroll); } else if (onHome()) render(); });
+$('#home').addEventListener('click', e => { e.preventDefault(); $('#q').value = ''; search = ''; goHome(); });
 $('#toast-x').addEventListener('click', () => { $('#toast').hidden = true; });
 // fenêtres : croix, clic à côté
 document.addEventListener('click', e => { const x = e.target.closest('[data-close]'); if (x) x.closest('dialog')?.close(); });
@@ -761,7 +851,8 @@ document.addEventListener('keydown', e => {
   if (typing && document.activeElement.value) return;                     // Échap vide d'abord le champ
   if (!$('#results').hidden) { $('#results').hidden = true; return; }
   if (!$('#loans').hidden) { $('#loans').hidden = true; return; }
-  if (currentSlug() || PAGES[location.hash]) { goHome(false); }
+  if (currentSlug() || PAGES[location.hash]) { goList(); return; }
+  if (onList()) goHome();
 });
 
 /* ================= liste de tous les tomes d'une série ================= */
@@ -878,7 +969,7 @@ $('#sv-follow').addEventListener('click', () => {
   toast(`« ${g.serie} » ajoutée à ta collection, sans tome pour l'instant. Coche tes tomes quand tu veux.`);
 });
 $('#sv-all').addEventListener('click', () => { const g = previewG; if (!g?.cat?.tomes?.length) return; addTomes(g, g.cat.tomes.map(x => x.t)); });
-$('#sv-back').addEventListener('click', () => goHome(false));
+$('#sv-back').addEventListener('click', () => goList());
 $('#sv-more-btn').addEventListener('click', e => { e.stopPropagation(); const o = !$('#sv-more').classList.contains('open'); $('#sv-more').classList.toggle('open', o); $('#sv-more-btn').setAttribute('aria-expanded', String(o)); });
 document.addEventListener('click', e => { if (!e.target.closest('#sv-more')) { $('#sv-more').classList.remove('open'); $('#sv-more-btn').setAttribute('aria-expanded', 'false'); } });
 for (const id of ['#sv-refresh', '#sv-edit']) $(id).addEventListener('click', () => $('#sv-more').classList.remove('open'));
@@ -1401,7 +1492,11 @@ $('#bar').addEventListener('submit', e => {
   if (exact) { $('#q').value = ''; search = ''; location.hash = 'serie-' + exact.slug; return; }
   titleSearch(v);
 });
-$('#q').addEventListener('input', () => { const v = $('#q').value; search = /^\d[\d\s-]*$/.test(v.trim()) ? '' : v; render(); });
+$('#q').addEventListener('input', () => {
+  const v = $('#q').value; search = /^\d[\d\s-]*$/.test(v.trim()) ? '' : v;
+  if (search.trim() && !onList()) { history.pushState(null, '', '#series'); window.scrollTo(0, 0); }
+  render();
+});
 $('#new-btn').addEventListener('click', () => openForm({}));
 $('#types').addEventListener('click', e => { const b = e.target.closest('[data-type]'); if (!b) return; filterType = b.dataset.type; render(); });
 async function renameSeries(fromKey, fields) {
@@ -1518,8 +1613,8 @@ function showTab(name) {
 document.querySelector('#settings .tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) showTab(b.dataset.tab); });
 function renderView() {
   if (!$('#st-view')) return;
-  const sz = view.cvsize || 'm';
-  $('#st-view').innerHTML = `<div class="sec"><h3>Taille des couvertures</h3><div class="seg" role="radiogroup" aria-label="Taille des couvertures">${[['s', 'Petites'], ['m', 'Moyennes'], ['l', 'Grandes']].map(([k, l]) => `<label class="segi"><input type="radio" name="cvsz" value="${k}" ${k === sz ? 'checked' : ''}> ${l}</label>`).join('')}</div></div>` + VIEW_OPTS.map(([title, opts]) => `<div class="sec"><h3>${esc(title)}</h3><div class="optgrid">${opts.map(([k, l]) => `<label class="ck"><input type="checkbox" data-view="${k}" ${V(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div></div>`).join('');
+  const sz = view.cvsize || 'm', th = view.theme || 'auto';
+  $('#st-view').innerHTML = `<div class="sec"><h3>Thème</h3><div class="seg" role="radiogroup" aria-label="Thème">${[['light', 'Clair'], ['dark', 'Sombre'], ['auto', 'Automatique']].map(([k, l]) => `<label class="segi"><input type="radio" name="theme" value="${k}" ${k === th ? 'checked' : ''}> ${l}</label>`).join('')}</div><p class="hintline" style="margin-top:6px">Automatique suit le réglage de ton ordinateur ou de ton téléphone.</p></div><div class="sec"><h3>Taille des couvertures</h3><div class="seg" role="radiogroup" aria-label="Taille des couvertures">${[['s', 'Petites'], ['m', 'Moyennes'], ['l', 'Grandes']].map(([k, l]) => `<label class="segi"><input type="radio" name="cvsz" value="${k}" ${k === sz ? 'checked' : ''}> ${l}</label>`).join('')}</div></div>` + VIEW_OPTS.map(([title, opts]) => `<div class="sec"><h3>${esc(title)}</h3><div class="optgrid">${opts.map(([k, l]) => `<label class="ck"><input type="checkbox" data-view="${k}" ${V(k) ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div></div>`).join('');
 }
 let viewT = null;
 function saveView() {
@@ -1528,7 +1623,7 @@ function saveView() {
   clearTimeout(viewT);
   viewT = setTimeout(() => setDoc(doc(fs, 'collections', col.id, 'prefs', me.uid), { view, maj: Date.now() }).catch(() => stNote('Réglage gardé sur cet appareil seulement (enregistrement en ligne impossible).')), 600);
 }
-$('#st-view').addEventListener('change', e => { if (e.target.name === 'cvsz') { view = { ...view, cvsize: e.target.value }; saveView(); return; } const c = e.target.closest('[data-view]'); if (!c) return; view = { ...view, [c.dataset.view]: c.checked }; saveView(); });
+$('#st-view').addEventListener('change', e => { if (e.target.name === 'theme') { view = { ...view, theme: e.target.value }; applyTheme(view.theme); saveView(); return; } if (e.target.name === 'cvsz') { view = { ...view, cvsize: e.target.value }; saveView(); return; } const c = e.target.closest('[data-view]'); if (!c) return; view = { ...view, [c.dataset.view]: c.checked }; saveView(); });
 $('#st-view-reset').addEventListener('click', () => { view = {}; renderView(); saveView(); stNote('Toutes les informations sont de nouveau affichées.'); });
 $('#set-btn').addEventListener('click', () => { renderSettings(); renderView(); showTab(store.get('st-tab', 'col')); $('#settings').showModal(); });
 $('#st-close').addEventListener('click', () => $('#settings').close());
