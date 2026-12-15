@@ -52,7 +52,7 @@ export function render() {
   $('#list').classList.toggle('nocv', !V('L_cover'));
   setCvClass($('#list'));
   $('#list').innerHTML = shown.map(g => {
-    const nb = [...g.tomes.keys()].filter(k => k !== null).length + (g.tomes.has(null) ? 1 : 0);
+    const nb = g.tomes.size;   // tomes numérotés + livres sans numéro (un par titre)
     const first = [...g.items].sort((a, b) => (a.tome ?? 1e9) - (b.tome ?? 1e9) || (isSpecial(a.version) ? 1 : 0) - (isSpecial(b.version) ? 1 : 0))[0] || { ean: g.cat?.tomes?.[0]?.ean, couv: '' };
     const tot = Math.max(g.total, nb) || nb;
     const pOwn = tot ? Math.round(100 * (nb - g.readT) / tot) : 0, pRead = tot ? Math.round(100 * g.readT / tot) : 0;

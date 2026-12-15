@@ -4,7 +4,7 @@ import {
 } from '../firebase.js';
 import { S } from './etat.js';
 import { $, baseName, esc, frIsbn, isSpecial, pubCompatible, pubKey, mostCommon, norm, num, rangeLabel, ranges, similar, slug, store, toast } from './outils.js';
-import { fetching, findEdition, findGroup, fs, groups, itemsRef, rememberSameEdition, types } from './donnees.js';
+import { fetching, findEdition, findGroup, fs, groups, itemsRef, parseTomeKey, rememberSameEdition, types } from './donnees.js';
 import { render } from './liste.js';
 import { currentSlug, goList, justCreated, openSerie, renderSerie } from './serie.js';
 import { bnfPaged, googlePaged } from './bases.js';
@@ -168,12 +168,12 @@ $('#sv-grid').addEventListener('click', e => {
   const g = curGroup(); if (!g) return;
   const op = e.target.closest('[data-open]');
   if (op) {
-    const t = op.dataset.open === '' ? null : Number(op.dataset.open);
+    const t = parseTomeKey(op.dataset.open);
     const own = (g.tomes.get(t) || []).slice().sort((a, b) => (isSpecial(a.version) ? 1 : 0) - (isSpecial(b.version) ? 1 : 0));
     const it = own[0] || (g.rtomes?.get(t) || [])[0];
     if (it) { openForm(it, { mode: 'edit', id: it.id }, own.length > 1 ? `Tu as ${own.length} versions de ce tome : les autres s'ouvrent depuis leur bouton sous la couverture.` : ''); return; }
     const c = (g.cat?.tomes || []).find(x => x.t === t) || {};
-    openForm({ serie: g.serie, auteur: g.auteur, editeur: g.editeur, type: g.type, tome: t, version: 'Normale', titre: c.titre || '', prix: c.prix ?? g.prix ?? '', ean: c.ean || '' }, { mode: 'new' },
+    openForm({ serie: g.serie, auteur: g.auteur, editeur: g.editeur, type: g.type, tome: typeof t === 'number' ? t : null, version: 'Normale', titre: c.titre || '', prix: c.prix ?? g.prix ?? '', ean: c.ean || '' }, { mode: 'new' },
       'Tu n’as pas encore ce tome : vérifie les infos puis « Enregistrer » pour l’ajouter.' + (c.ean ? ' Si tu as le livre en main, compare le code EAN avec celui du livre.' : ''));
     return;
   }

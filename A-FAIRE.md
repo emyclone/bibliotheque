@@ -75,7 +75,9 @@ Pour reprendre dans une nouvelle conversation, joindre ce fichier et le zip de l
 - [x] Étiquettes de type (« Manga »…) et « Suivie » retirées des couvertures : elles passent en texte dans la carte (version 13).
 - [x] Statistiques : bouton « Voir la liste d'achats » retiré, car il faisait doublon avec le chariot et la tuile de l'accueil (version 13).
 - [x] Mobile : bandeau « Séries peut-être en double » remis en page, les boutons sous le texte (version 13).
-- [ ] **Filtre « En cours / Terminées / Toutes »** : en discussion. La BnF et Google ne disent pas si une série est terminée : il faudrait une case à cocher manuelle, ou une estimation. Alternative fiable : « Complètes / À compléter » (tous les tomes connus possédés ou non).
+- [x] **Filtre « En cours / Terminées »** : décision du 15/12/2026, **on ne fait rien**. (La BnF et Google n'indiquent pas si une série est terminée ; un filtre « Complètes / À compléter » reste possible si le besoin revient.)
+
+- [x] **Bug (16/12)** : deux livres de jeu de rôle sans numéro de tome apparaissaient comme deux versions du même tome. Désormais, chaque livre sans numéro a sa propre case, d'après son titre (ou son code EAN si le titre manque). Fonction `tomeKey` dans `donnees.js` (version 14).
 
 ## 4. Facultatif
 
@@ -90,3 +92,4 @@ Pour reprendre dans une nouvelle conversation, joindre ce fichier et le zip de l
 - **Pas de bloc « autres éditions »** sur la page d'une série : seulement le lien « Chercher d'autres éditions ».
 - **Recherche** : tous types mélangés, classés par ressemblance, avec pastilles. Seulement les livres édités en français.
 - **Clé Google Books** : facultative, saisie dans Réglages → Collection, partagée avec la collection.
+- **Pas de filtre « En cours / Terminées »** (décision du 15/12/2026).

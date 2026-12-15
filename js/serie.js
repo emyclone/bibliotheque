@@ -51,11 +51,13 @@ export function renderSerie() {
   if (sl && !isPrev && !g && S.items.length && !justCreated.has(sl)) { history.replaceState(null, '', '#series'); }
   if (!g) return;
   const catBy = new Map((g.cat?.tomes || []).map(x => [x.t, x]));
-  const nums = new Set([...g.tomes.keys()].filter(k => k !== null));
+  const nums = new Set([...g.tomes.keys()].filter(k => typeof k === 'number'));
   for (const t of catBy.keys()) nums.add(t);
   for (let i = 1; i <= g.total; i++) nums.add(i);
   let list = [...nums].sort((a, b) => a - b);
-  if (g.tomes.has(null)) list.push(null);
+  // livres sans numéro : une case chacun (par titre), après les tomes numérotés
+  const free = [...new Set([...g.tomes.keys(), ...(V('S_retired') ? [...(g.rtomes?.keys() || [])] : [])].filter(k => typeof k === 'string'))];
+  list.push(...free.sort((a, b) => a.localeCompare(b, 'fr')));
   if (!V('S_unowned') && !isPrev) list = list.filter(t => g.tomes.has(t) || (V('S_retired') && g.rtomes?.has(t)));
   $('#sv-grid').classList.toggle('nocv', !V('S_cover'));
   setCvClass($('#sv-grid'));
@@ -89,7 +91,8 @@ export function renderSerie() {
   for (const [id, v] of [['#sv-from', g.missing[0] || ''], ['#sv-to', g.total || '']]) { const el = $(id); if (!el.value || el.value === el.dataset.auto) { el.value = v; el.dataset.auto = String(v); } }
   $('#sv-grid').innerHTML = list.map(t => {
     const own = g.tomes.get(t), c = catBy.get(t);
-    const label = t === null ? '—' : 'T' + t;
+    const freeTitle = typeof t === 'string' ? ((own || g.rtomes?.get(t) || [])[0]?.titre || '') : '';
+    const label = typeof t === 'number' ? 'T' + t : freeTitle ? (freeTitle.length > 22 ? freeTitle.slice(0, 21) + '…' : freeTitle) : 'Sans numéro';
     const ret = V('S_retired') ? (g.rtomes?.get(t) || []) : [];
     const srcs = own ? own.flatMap(it => itemCover(it, g)) : [...eanCovers(c?.ean), c?.couv, ...ret.flatMap(it => itemCover(it, g))];
     const titre = V('S_title') ? (own ? own.find(i => i.titre)?.titre : c?.titre) || '' : '';
@@ -101,13 +104,13 @@ export function renderSerie() {
     const luBtn = own && V('S_lu') ? `<button type="button" class="${V('S_cover') ? 'tc-lu' : 'vs lu'}${allLu ? ' on' : ''}" data-lu="${t ?? ''}" aria-pressed="${allLu}" title="${allLu ? 'Lu — cliquer pour marquer comme non lu' : 'Non lu — cliquer pour marquer comme lu'}">${allLu ? '✓ Lu' : 'Non lu'}</button>` : '';
     const loans = (own || []).filter(i => i.prete).map(i => 'Prêté' + (i.pretA ? ' à ' + i.pretA : ''));
     const row = [...vs, ...ret].map(verChip).join('') + (V('S_cover') ? '' : luBtn)
-      + (!own && t !== null ? `<button type="button" class="have" data-have="${t}">${ret.length ? 'Je l’ai de nouveau' : 'Je l\'ai'}</button>` : '');
+      + (!own && typeof t === 'number' ? `<button type="button" class="have" data-have="${t}">${ret.length ? 'Je l’ai de nouveau' : 'Je l\'ai'}</button>` : '');
     const openLbl = own ? `Ouvrir la fiche du ${label}` : ret.length ? `Ouvrir la fiche du ${label} (retiré)` : `Ajouter le ${label}`;
     const full = [label, titre, autres].filter(Boolean).join(' — ');
     return `<div class="tc${own ? ' own' : ''}${soon ? ' soon' : ''}">
-      ${V('S_cover') ? `<div class="tc-cvw"><button type="button" class="tc-open" data-open="${t ?? ''}" aria-label="${esc(openLbl)}" title="${esc(full)}">${coverHtml(srcs, label)}<span class="tc-num">${esc(label)}</span>${own ? '<span class="tc-ok" aria-hidden="true">✓</span>' : ''}${soon ? '<span class="tc-soon">À paraître</span>' : ''}</button>${luBtn}</div>`
-                     : `<button type="button" class="tc-open tc-n" data-open="${t ?? ''}" aria-label="${esc(openLbl)}"><b>${esc(label)}</b>${own ? '<span class="tc-ok inl" aria-hidden="true">✓</span>' : ''}</button>`}
-      ${info || autres || loans.length ? `<button type="button" class="tc-open tc-t" data-open="${t ?? ''}" tabindex="-1" title="${esc(full)}">${loans.length ? `<span class="loan-t">${esc(loans.join(', '))}</span>${info || autres ? ' · ' : ''}` : ''}${esc(info)}${info && autres ? '<br>' : ''}${autres ? `<em>${esc(autres)}</em>` : ''}</button>` : ''}
+      ${V('S_cover') ? `<div class="tc-cvw"><button type="button" class="tc-open" data-open="${esc(String(t ?? ''))}" aria-label="${esc(openLbl)}" title="${esc(full)}">${coverHtml(srcs, label)}<span class="tc-num">${esc(label)}</span>${own ? '<span class="tc-ok" aria-hidden="true">✓</span>' : ''}${soon ? '<span class="tc-soon">À paraître</span>' : ''}</button>${luBtn}</div>`
+                     : `<button type="button" class="tc-open tc-n" data-open="${esc(String(t ?? ''))}" aria-label="${esc(openLbl)}"><b>${esc(label)}</b>${own ? '<span class="tc-ok inl" aria-hidden="true">✓</span>' : ''}</button>`}
+      ${info || autres || loans.length ? `<button type="button" class="tc-open tc-t" data-open="${esc(String(t ?? ''))}" tabindex="-1" title="${esc(full)}">${loans.length ? `<span class="loan-t">${esc(loans.join(', '))}</span>${info || autres ? ' · ' : ''}` : ''}${esc(info)}${info && autres ? '<br>' : ''}${autres ? `<em>${esc(autres)}</em>` : ''}</button>` : ''}
       ${row ? `<div class="tc-row">${row}</div>` : ''}
     </div>`;
   }).join('') || `<p class="muted">Aucun tome à afficher avec tes réglages d'affichage (Réglages → Affichage).</p>`;

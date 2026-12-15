@@ -116,6 +116,12 @@ export const active = () => S.items.filter(i => !i.retire);
 export const itemsRef = () => collection(fs, 'collections', S.col.id, 'items');
 
 /* ================= regroupement des livres par série ================= */
+// case d'un livre dans sa série : son numéro de tome ; sans numéro (jeux de rôle, hors-séries, livres uniques…),
+// une case par titre (ou par code EAN si le titre manque) : sinon un livre de base et un supplément
+// devenaient deux « versions » du même tome
+export const tomeKey = it => typeof it.tome === 'number' ? it.tome : 'x:' + (norm(it.titre) || (it.ean ? 'ean' + it.ean : ''));
+// et l'inverse, pour les boutons de la page d'une série (data-open)
+export const parseTomeKey = s => s === '' || s == null ? null : /^\d+(\.\d+)?$/.test(s) ? Number(s) : s;
 // recalculé seulement quand les livres ou les listes de tomes changent (nouvel instantané Firestore)
 let gCache = null;
 export function groups() {
@@ -136,8 +142,8 @@ function buildGroups() {
     g.editeur = mostCommon(g.all.map(i => i.editeur));
     g.type = mostCommon(g.all.map(i => i.type)) || 'Autre';
     const t = new Map(), rt = new Map();
-    for (const it of g.items) { const k = typeof it.tome === 'number' ? it.tome : null; if (!t.has(k)) t.set(k, []); t.get(k).push(it); }
-    for (const it of g.retired) { const k = typeof it.tome === 'number' ? it.tome : null; if (!rt.has(k)) rt.set(k, []); rt.get(k).push(it); }
+    for (const it of g.items) { const k = tomeKey(it); if (!t.has(k)) t.set(k, []); t.get(k).push(it); }
+    for (const it of g.retired) { const k = tomeKey(it); if (!rt.has(k)) rt.set(k, []); rt.get(k).push(it); }
     g.tomes = t; g.rtomes = rt;
     g.readT = [...t.values()].filter(vs => vs.some(i => i.lu)).length;   // tomes lus (au moins une version)
     g.unread = t.size - g.readT;
