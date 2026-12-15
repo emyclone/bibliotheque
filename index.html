@@ -61,6 +61,7 @@ header h1{font-size:clamp(26px,5vw,40px)}
 .stat-btn b{font:22px "Dela Gothic One";line-height:1.1}.stat-btn span{font-size:13px;color:#bdb7ad}
 .gear{background:transparent;border:2px solid #555;color:#f4f1ea;border-radius:8px;width:46px;height:46px;display:grid;place-items:center}
 .gear svg{width:22px;height:22px}
+a.gear{display:grid;place-items:center;text-decoration:none}
 #net{font-size:13px;color:#ffd166}
 
 /* barre d'ajout */
@@ -126,6 +127,7 @@ header h1{font-size:clamp(26px,5vw,40px)}
       <div><b id="s-vols">0</b><span>livres</span></div>
       <div><b id="s-val">0 €</b><span>valeur</span></div>
       <button type="button" id="s-loan-btn" class="stat-btn" hidden><b id="s-loan">0</b><span>prêtés</span></button>
+      <a class="gear" id="stats-btn" href="#stats" aria-label="Statistiques" title="Statistiques"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></a>
       <button class="gear" id="set-btn" type="button" aria-label="Réglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
   </div>
@@ -285,6 +287,10 @@ main{padding:14px 0 60px}
   .seg button{padding:0 14px}
   body.on-serie header .stats>div,body.on-serie header .stats>.stat-btn{display:none}
   body.on-serie header{padding:10px 0}
+  body.on-serie header .wrap{flex-wrap:nowrap}
+  body.on-serie header .brand{min-width:0;flex:1 1 auto}
+  body.on-serie header h1{font-size:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  body.on-serie header .stats{flex:none;gap:8px}
 }
 #sv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 14px;margin-top:18px;align-items:stretch}
 #sv-grid.cv-s{grid-template-columns:repeat(auto-fill,minmax(108px,1fr));gap:12px 10px}
@@ -365,6 +371,74 @@ main{padding:14px 0 60px}
       <div class="seg" id="cvsize" role="group" aria-label="Taille des couvertures"><button type="button" data-cvs="s" aria-pressed="false" title="Petites couvertures"><span class="lbl">Petites</span><span class="lbl-m">S</span></button><button type="button" data-cvs="m" aria-pressed="true" title="Couvertures moyennes"><span class="lbl">Moyennes</span><span class="lbl-m">M</span></button><button type="button" data-cvs="l" aria-pressed="false" title="Grandes couvertures"><span class="lbl">Grandes</span><span class="lbl-m">L</span></button></div>
     </div>
     <div id="sv-grid"></div>
+  </div>
+</section>
+
+<style>
+#stp{padding:14px 0 60px}
+#stp h2.stp-h{font-size:clamp(28px,5.5vw,44px);margin:12px 0 14px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,160px),1fr));gap:10px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column}
+.kpi b{font:28px/1.1 "Dela Gothic One",sans-serif}
+.kpi span{font-size:14px;font-weight:700;margin-top:4px}
+.kpi small{font-size:13px;color:var(--mute)}
+.stp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px;margin-top:14px;align-items:start}
+.stc{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.stc h3{font-size:18px;margin-bottom:10px}
+.stc.wide{grid-column:1/-1}
+.hb{display:grid;gap:6px}
+.hb-r{display:grid;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) auto;gap:8px;align-items:center;font-size:14px}
+.hb-l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hb-t{height:12px;background:transparent;display:block}
+.hb-t i{display:block;height:100%;background:var(--ink);border-radius:0 4px 4px 0;opacity:.85}
+.hb-r:hover .hb-t i{opacity:1;background:var(--red)}
+.hb-v{color:var(--mute);font-size:13px;white-space:nowrap}
+.rbar{display:flex;height:18px;gap:2px;margin:2px 0 6px}
+.rbar i{display:block;height:100%;background:var(--line)}
+.rbar i:first-child{border-radius:4px 0 0 4px}.rbar i:last-child{border-radius:0 4px 4px 0}
+.rbar i.r{background:var(--ok)}
+.rleg{display:flex;gap:16px;font-size:14px;margin:0 0 12px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--line);margin-inline-end:6px;vertical-align:-1px}.dot.r{background:var(--ok)}
+.cols{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:4px;align-items:end;height:170px}
+.col{display:grid;grid-template-rows:18px 1fr 18px;height:100%;text-align:center;font-size:12px}
+.col-v{color:var(--mute)}
+.col-b{display:flex;align-items:flex-end;justify-content:center}
+.col-b i{display:block;width:70%;max-width:28px;background:var(--ink);border-radius:4px 4px 0 0;opacity:.85}
+.col:hover .col-b i{background:var(--red);opacity:1}
+.col-l{color:var(--mute);font-size:11px;overflow:hidden;white-space:nowrap}
+.rec{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:8px 0;border-top:1px dashed var(--line)}
+.rec:first-child{border-top:0}
+.rec span{grid-column:1/-1;font-size:13px;color:var(--mute)}
+.rec b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rec small{color:var(--mute);font-weight:700;align-self:end}
+.up{display:grid;grid-template-columns:7.5em minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:9px 0;border-top:1px dashed var(--line);color:inherit;text-decoration:none}
+.up:first-child{border-top:0}
+.up:hover .up-n b{text-decoration:underline}
+.up-d{font-weight:700;color:var(--red);white-space:nowrap}
+.up-n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.up-p{color:var(--mute);font-size:14px}
+#stp-next-s,#stp-check-s{font-size:13px;color:var(--mute);margin:8px 0 0}
+@media(max-width:600px){.up{grid-template-columns:minmax(0,1fr) auto}.up-d{grid-column:1/-1}.kpi b{font-size:24px}}
+.tc-soon{position:absolute;right:6px;top:6px;background:var(--red);color:#fff;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px}
+.tc.soon .cv{opacity:.7;filter:none;border-style:dashed}
+.soonl{margin:2px 0 0;font-size:13px;font-weight:700;color:var(--red);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+</style>
+<section id="stp" hidden>
+  <div class="wrap">
+    <div class="sv-nav"><button class="btn ghost" id="stp-back" type="button">← <span class="lbl">Toutes les séries</span><span class="lbl-m">Séries</span></button></div>
+    <h2 class="stp-h">Statistiques</h2>
+    <div class="kpis" id="stp-kpi"></div>
+    <div class="stp-grid">
+      <section class="stc wide"><h3>Prochaines sorties</h3><div id="stp-next"></div><p id="stp-next-s"></p>
+        <div class="line"><button class="btn" id="stp-check" type="button">Vérifier les nouveautés</button></div><p id="stp-check-s">Recherche les nouveaux tomes de tes séries (listes de plus de 7 jours). Compte environ 2 secondes par série.</p></section>
+      <section class="stc"><h3>Lecture</h3><div id="stp-read"></div></section>
+      <section class="stc"><h3>Livres ajoutés (12 derniers mois)</h3><div id="stp-months"></div></section>
+      <section class="stc"><h3>Records</h3><div id="stp-rec"></div></section>
+      <section class="stc"><h3>Plus grandes séries</h3><div id="stp-big"></div></section>
+      <section class="stc"><h3>Par type</h3><div id="stp-types"></div></section>
+      <section class="stc"><h3>Par éditeur</h3><div id="stp-pubs"></div></section>
+      <section class="stc"><h3>Par version</h3><div id="stp-vers"></div></section>
+    </div>
   </div>
 </section>
 </div>

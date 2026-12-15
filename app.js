@@ -18,6 +18,19 @@ const isSpecial = v => !!v && !STD_VERSIONS.has(norm(v));
 const DEFAULT_VERSIONS = ['Normale', 'Broché', 'Relié', 'Poche', 'Collector', 'Limité', 'Intégrale', 'Coffret'];
 const RETRAITS = ['Perdu', 'Abîmé', 'Donné ou vendu', 'Autre'];
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+function sortieParts(s) { const m = String(s || '').match(/^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?/); return m ? { y: +m[1], m: m[2] ? +m[2] : null, d: m[3] ? +m[3] : null } : null; }
+// vrai si la date est dans le futur (un mois sans jour = « ce mois-ci » compte comme à venir)
+function isUpcoming(s) {
+  const p = sortieParts(s); if (!p) return false;
+  const t = new Date(), ty = t.getFullYear(), tm = t.getMonth() + 1, td = t.getDate();
+  if (p.y !== ty) return p.y > ty;
+  if (p.m === null) return false;
+  if (p.m !== tm) return p.m > tm;
+  return p.d === null || p.d > td;
+}
+const fmtSortie = s => { const p = sortieParts(s); return !p ? '' : p.d ? `${p.d} ${MOIS[p.m - 1]} ${p.y}` : p.m ? `${MOIS[p.m - 1]} ${p.y}` : String(p.y); };
+const sortieKey = s => { const p = sortieParts(s); return p ? p.y * 10000 + (p.m || 12) * 100 + (p.d || 28) : 1e9; };
 const frDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s.split('-').reverse().join('/') : '';
 const DEFAULT_TYPES = ['Manga', 'BD', 'Comics', 'Jeunesse', 'Roman', 'Jeu de rôle', 'Artbook'];
 const store = {
@@ -130,7 +143,7 @@ $('#setup-btn').addEventListener('click', async () => {
 const types = () => (col?.types?.length ? col.types : DEFAULT_TYPES);
 const versions = () => (col?.versions?.length ? col.versions : DEFAULT_VERSIONS);
 const VIEW_OPTS = [
-  ['Liste des séries', [['L_cover', 'Couvertures'], ['L_type', 'Type (Manga, BD…)'], ['L_who', 'Auteur et éditeur'], ['L_count', 'Nombre de tomes'], ['L_read', 'Progression de lecture'], ['L_value', 'Valeur de la série'], ['L_missing', 'Tomes manquants']]],
+  ['Liste des séries', [['L_cover', 'Couvertures'], ['L_type', 'Type (Manga, BD…)'], ['L_who', 'Auteur et éditeur'], ['L_count', 'Nombre de tomes'], ['L_read', 'Progression de lecture'], ['L_value', 'Valeur de la série'], ['L_missing', 'Tomes manquants'], ['L_next', 'Prochaine sortie']]],
   ['Page d’une série', [['S_unowned', 'Tomes que je n’ai pas'], ['S_cover', 'Couvertures'], ['S_price', 'Prix'], ['S_title', 'Titres des tomes'], ['S_autres', 'Autres éditions existantes'], ['S_lu', 'Bouton « Lu »'], ['S_retired', 'Livres retirés (perdus, abîmés…)']]],
   ['En-tête', [['H_value', 'Valeur de la collection']]]
 ];
@@ -164,6 +177,7 @@ function groups() {
     const max = ints.length ? Math.max(...ints) : 0;
     g.slug = slug(g.key);
     g.cat = cats.get(g.slug) || null;
+    g.upcoming = (g.cat?.tomes || []).filter(x => !t.has(x.t) && isUpcoming(x.sortie)).sort((a, b) => sortieKey(a.sortie) - sortieKey(b.sortie));
     const catMax = Math.max(0, ...((g.cat?.tomes || []).map(x => x.t).filter(Number.isInteger)));
     g.total = Math.max(max, catMax);
     g.missing = []; for (let i = 1; i <= g.total; i++) if (!t.has(i)) g.missing.push(i);
@@ -180,7 +194,7 @@ function groups() {
     const ts = (c.tomes || []).filter(x => Number.isInteger(x.t));
     const total = Math.max(0, ...ts.map(x => x.t));
     out.push({ key: norm(c.serie), slug: id, serie: c.serie, auteur: c.auteur || '', editeur: c.editeur || '', type: c.type || 'Autre', items: [], all: [], retired: [], tomes: new Map(), rtomes: new Map(), cat: c, total,
-      missing: Array.from({ length: total }, (_, i) => i + 1), special: 0, value: 0, next: total + 1, suivie: true, readT: 0, unread: 0, recent: c.maj || 0,
+      missing: Array.from({ length: total }, (_, i) => i + 1), special: 0, value: 0, next: total + 1, suivie: true, readT: 0, unread: 0, recent: c.maj || 0, upcoming: (c.tomes || []).filter(x => isUpcoming(x.sortie)).sort((a, b) => sortieKey(a.sortie) - sortieKey(b.sortie)),
       prix: num(mostCommon(ts.filter(x => typeof x.prix === 'number').map(x => String(x.prix)))) });
   }
   return out.sort((a, b) => a.serie.localeCompare(b.serie, 'fr', { sensitivity: 'base' }));
@@ -351,10 +365,95 @@ function render() {
       ${V('L_who') ? `<p class="who">${esc([g.auteur, g.editeur].filter(Boolean).join(' · ') || 'Auteur et éditeur à compléter')}</p>` : ''}
       ${(V('L_count') || V('L_read')) && tot ? `<div class="pbar" role="img" aria-label="${nb} tomes sur ${tot}, ${g.readT} lus"><i class="r" style="width:${pRead}%"></i><i style="width:${pOwn}%"></i></div>` : ''}
       ${stats ? `<p class="sc-m">${stats}</p>` : ''}
-      ${V('L_missing') && g.missing.length ? `<p class="miss">Manque : ${(r => r.slice(0, 4).map(rangeLabel).join(', ') + (r.length > 4 ? '…' : ''))(ranges(g.missing))}</p>` : ''}</div>
+      ${V('L_missing') && g.missing.length ? `<p class="miss">Manque : ${(r => r.slice(0, 4).map(rangeLabel).join(', ') + (r.length > 4 ? '…' : ''))(ranges(g.missing))}</p>` : ''}
+      ${V('L_next') && g.upcoming?.length ? `<p class="soonl">À paraître : T${esc(g.upcoming[0].t)} · ${esc(fmtSortie(g.upcoming[0].sortie))}${g.upcoming.length > 1 ? ` (+${g.upcoming.length - 1})` : ''}</p>` : ''}</div>
     </a></article>`;
   }).join('');
 }
+
+/* ================= statistiques ================= */
+const pct = (a, b) => b ? Math.round(100 * a / b) : 0;
+function hbars(rows, fmt = v => v) {
+  const max = Math.max(1, ...rows.map(r => r.v));
+  return `<div class="hb">${rows.map(r => `<div class="hb-r" title="${esc(r.l + ' : ' + fmt(r.v) + (r.tip ? ' · ' + r.tip : ''))}"><span class="hb-l">${esc(r.l)}</span><span class="hb-t"><i style="width:${Math.max(2, Math.round(100 * r.v / max))}%"></i></span><span class="hb-v">${esc(fmt(r.v))}</span></div>`).join('')}</div>`;
+}
+function countBy(list, key, val = () => 1) { const m = new Map(); for (const i of list) { const k = key(i) || '—'; m.set(k, (m.get(k) || 0) + val(i)); } return [...m.entries()].map(([l, v]) => ({ l, v })).sort((a, b) => b.v - a.v); }
+function renderStats() {
+  const gs = groups(), act = active();
+  const value = act.reduce((s, i) => s + (typeof i.prix === 'number' ? i.prix : 0), 0);
+  const tomesOwned = gs.reduce((s, g) => s + g.tomes.size, 0), tomesRead = gs.reduce((s, g) => s + g.readT, 0);
+  const withCat = gs.filter(g => g.cat?.tomes?.length && g.items.length);
+  const complete = withCat.filter(g => !g.missing.length);
+  const known = withCat.reduce((s, g) => s + g.total, 0), ownedKnown = withCat.reduce((s, g) => s + [...g.tomes.keys()].filter(t => Number.isInteger(t) && t <= g.total).length, 0);
+  const loans = act.filter(i => i.prete).length, specials = act.filter(i => isSpecial(i.version)).length;
+  const now = new Date(), thisMonth = act.filter(i => { const d = new Date(i.ajout || 0); return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth(); }).length;
+  const kpi = [
+    [act.length, 'livres', thisMonth ? `+${thisMonth} ce mois-ci` : ''],
+    [gs.length, 'séries', complete.length ? `${complete.length} complète${complete.length > 1 ? 's' : ''}` : ''],
+    [euro(value) || '0 €', 'valeur', act.length ? `${euro(value / act.length)} en moyenne` : ''],
+    [pct(tomesRead, tomesOwned) + ' %', 'des tomes lus', `${tomesOwned - tomesRead} à lire`],
+    [withCat.length ? pct(ownedKnown, known) + ' %' : '—', 'des tomes connus possédés', withCat.length ? `${ownedKnown} sur ${known}` : 'listes des tomes à charger'],
+    [specials, 'éditions spéciales', loans ? `${loans} prêté${loans > 1 ? 's' : ''}` : '']
+  ];
+  $('#stp-kpi').innerHTML = kpi.map(([v, l, sub]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(l)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`).join('');
+
+  // lecture
+  $('#stp-read').innerHTML = tomesOwned ? `<div class="rbar" role="img" aria-label="${tomesRead} tomes lus sur ${tomesOwned}"><i class="r" style="width:${pct(tomesRead, tomesOwned)}%" title="${tomesRead} lus"></i><i style="width:${100 - pct(tomesRead, tomesOwned)}%" title="${tomesOwned - tomesRead} à lire"></i></div>
+    <p class="rleg"><span><i class="dot r"></i>${tomesRead} lu${tomesRead > 1 ? 's' : ''}</span><span><i class="dot"></i>${tomesOwned - tomesRead} à lire</span></p>
+    ${hbars(gs.filter(g => g.unread).sort((a, b) => b.unread - a.unread).slice(0, 5).map(g => ({ l: g.serie, v: g.unread })), v => v + ' à lire')}` : '<p class="muted">Pas encore de tomes.</p>';
+
+  // ajouts des 12 derniers mois
+  const months = Array.from({ length: 12 }, (_, i) => { const d = new Date(now.getFullYear(), now.getMonth() - 11 + i, 1); return { y: d.getFullYear(), m: d.getMonth(), n: 0, v: 0 }; });
+  for (const i of act) { if (!i.ajout) continue; const d = new Date(i.ajout); const b = months.find(x => x.y === d.getFullYear() && x.m === d.getMonth()); if (b) { b.n++; b.v += typeof i.prix === 'number' ? i.prix : 0; } }
+  const mmax = Math.max(1, ...months.map(x => x.n));
+  $('#stp-months').innerHTML = `<div class="cols">${months.map(x => `<div class="col" title="${esc(MOIS[x.m] + ' ' + x.y + ' : ' + x.n + ' livre' + (x.n > 1 ? 's' : '') + (x.v ? ' · ' + euro(x.v) : ''))}"><span class="col-v">${x.n || ''}</span><span class="col-b"><i style="height:${x.n ? Math.max(4, Math.round(100 * x.n / mmax)) : 0}%"></i></span><span class="col-l">${['jan', 'fév', 'mar', 'avr', 'mai', 'jun', 'jul', 'aoû', 'sep', 'oct', 'nov', 'déc'][x.m]}</span></div>`).join('')}</div>`;
+
+  $('#stp-types').innerHTML = hbars(countBy(act, i => i.type).slice(0, 8), v => v + ' livre' + (v > 1 ? 's' : ''));
+  $('#stp-pubs').innerHTML = hbars(countBy(act, i => i.editeur).slice(0, 8), v => v + ' livre' + (v > 1 ? 's' : ''));
+  $('#stp-vers').innerHTML = hbars(countBy(act, i => i.version || 'Normale').slice(0, 8), v => v + ' livre' + (v > 1 ? 's' : ''));
+  $('#stp-big').innerHTML = hbars([...gs].sort((a, b) => b.tomes.size - a.tomes.size).filter(g => g.tomes.size).slice(0, 6).map(g => ({ l: g.serie, v: g.tomes.size, tip: euro(g.value) })), v => v + ' tome' + (v > 1 ? 's' : ''));
+
+  // records
+  const priciest = act.filter(i => typeof i.prix === 'number').sort((a, b) => b.prix - a.prix)[0];
+  const first = act.filter(i => i.ajout).sort((a, b) => a.ajout - b.ajout)[0];
+  const best = [...months].sort((a, b) => b.n - a.n)[0];
+  const richest = [...gs].sort((a, b) => b.value - a.value)[0];
+  const authors = countBy(act, i => (i.auteur || '').split(',')[0].trim()).filter(x => x.l !== '—')[0];
+  const rec = [
+    priciest && ['Livre le plus cher', `${priciest.serie}${typeof priciest.tome === 'number' ? ' T' + priciest.tome : ''} · ${priciest.version || 'Normale'}`, euro(priciest.prix)],
+    richest?.value && ['Série la plus chère', richest.serie, euro(richest.value)],
+    authors && ['Auteur le plus présent', authors.l, authors.v + ' livre' + (authors.v > 1 ? 's' : '')],
+    best?.n && ['Meilleur mois (12 derniers)', MOIS[best.m] + ' ' + best.y, best.n + ' livre' + (best.n > 1 ? 's' : '')],
+    first && ['Premier livre enregistré', `${first.serie}${typeof first.tome === 'number' ? ' T' + first.tome : ''}`, new Date(first.ajout).toLocaleDateString('fr-FR')]
+  ].filter(Boolean);
+  $('#stp-rec').innerHTML = rec.map(([a, b, c]) => `<div class="rec"><span>${esc(a)}</span><b title="${esc(b)}">${esc(b)}</b><small>${esc(c)}</small></div>`).join('') || '<p class="muted">Ajoute des livres pour voir tes records.</p>';
+  renderUpcoming(gs);
+}
+function renderUpcoming(gs = groups()) {
+  const list = gs.flatMap(g => (g.upcoming || []).map(x => ({ g, x }))).sort((a, b) => sortieKey(a.x.sortie) - sortieKey(b.x.sortie));
+  const checked = gs.filter(g => g.cat?.maj).map(g => g.cat.maj);
+  $('#stp-next').innerHTML = list.length ? list.slice(0, 15).map(({ g, x }) => `<a class="up" href="#serie-${esc(g.slug)}"><span class="up-d">${esc(fmtSortie(x.sortie))}</span><span class="up-n"><b>${esc(g.serie)}</b> — T${esc(x.t)}${x.titre ? ' · ' + esc(x.titre) : ''}</span>${x.prix ? `<span class="up-p">${esc(euro(x.prix))}</span>` : ''}</a>`).join('') + (list.length > 15 ? `<p class="muted">… et ${list.length - 15} autre${list.length - 15 > 1 ? 's' : ''}.</p>` : '')
+    : '<p class="muted">Aucune sortie annoncée dans les listes de tomes actuelles.</p>';
+  $('#stp-next-s').textContent = checked.length ? `Listes vérifiées entre le ${new Date(Math.min(...checked)).toLocaleDateString('fr-FR')} et le ${new Date(Math.max(...checked)).toLocaleDateString('fr-FR')}.` : '';
+}
+let checking = null;
+$('#stp-check').addEventListener('click', async () => {
+  if (checking) { checking.stop = true; return; }
+  const gs = groups().filter(g => (g.items.length || g.suivie)).sort((a, b) => (a.cat?.maj || 0) - (b.cat?.maj || 0));
+  const todo = gs.filter(g => !g.cat?.maj || Date.now() - g.cat.maj > 7 * 864e5);
+  if (!todo.length) { $('#stp-check-s').textContent = 'Toutes les listes ont été vérifiées il y a moins de 7 jours.'; return; }
+  checking = { stop: false };
+  $('#stp-check').textContent = 'Arrêter';
+  for (let i = 0; i < todo.length && !checking.stop; i++) {
+    $('#stp-check-s').textContent = `Vérification ${i + 1} / ${todo.length} : ${todo[i].serie}…`;
+    await fetchCatalogue(todo[i]);
+    await new Promise(r => setTimeout(r, 400));
+  }
+  $('#stp-check-s').textContent = checking.stop ? 'Vérification arrêtée.' : `${todo.length} série${todo.length > 1 ? 's' : ''} vérifiée${todo.length > 1 ? 's' : ''}.`;
+  checking = null; $('#stp-check').textContent = 'Vérifier les nouveautés';
+  if (location.hash === '#stats') renderStats();
+});
+$('#stp-back').addEventListener('click', () => goHome(false));
 
 /* ================= taille des couvertures ================= */
 function setCvClass(el) { el.classList.remove('cv-s', 'cv-m', 'cv-l'); el.classList.add('cv-' + (view.cvsize || 'm')); }
@@ -465,6 +564,12 @@ $('#loans-list').addEventListener('click', e => {
 let previewG = null; const justCreated = new Set();
 function currentSlug() { const h = decodeURIComponent(location.hash.slice(1)); return h === 'apercu' ? '§apercu' : h.startsWith('serie-') ? h.slice(6) : null; }
 function renderSerie() {
+  const onStats = location.hash === '#stats';
+  $('#stp').hidden = !onStats;
+  if (onStats) {
+    $('#sv').hidden = true; $('main').hidden = true; $('#dups').hidden = true; $('#types').hidden = true;
+    document.body.classList.add('on-serie'); renderStats(); return;
+  }
   const sl = currentSlug();
   const isPrev = sl === '§apercu';
   const g = isPrev ? previewG : (sl ? groups().find(x => x.slug === sl) : null);
@@ -524,7 +629,8 @@ function renderSerie() {
     const ret = V('S_retired') ? (g.rtomes?.get(t) || []) : [];
     const srcs = own ? own.flatMap(it => itemCover(it, g)) : [...eanCovers(c?.ean), c?.couv, ...ret.flatMap(it => itemCover(it, g))];
     const titre = V('S_title') ? (own ? own.find(i => i.titre)?.titre : c?.titre) || '' : '';
-    const info = [titre, V('S_price') && !own && c?.prix ? euro(c.prix) : ''].filter(Boolean).join(' · ');
+    const soon = !own && c && isUpcoming(c.sortie);
+    const info = [soon ? 'Sortie : ' + fmtSortie(c.sortie) : '', titre, V('S_price') && !own && c?.prix ? euro(c.prix) : ''].filter(Boolean).join(' · ');
     const autres = V('S_autres') && c?.autres?.length ? 'Existe aussi : ' + c.autres.join(', ') : '';
     const vs = own ? own.slice().sort((a, b) => (isSpecial(a.version) ? 1 : 0) - (isSpecial(b.version) ? 1 : 0)) : [];
     const allLu = own && own.every(i => i.lu);
@@ -534,14 +640,14 @@ function renderSerie() {
       + (!own && t !== null ? `<button type="button" class="have" data-have="${t}">${ret.length ? 'Je l’ai de nouveau' : 'Je l\'ai'}</button>` : '');
     const openLbl = own ? `Ouvrir la fiche du ${label}` : ret.length ? `Ouvrir la fiche du ${label} (retiré)` : `Ajouter le ${label}`;
     const full = [label, titre, autres].filter(Boolean).join(' — ');
-    return `<div class="tc${own ? ' own' : ''}">
-      ${V('S_cover') ? `<div class="tc-cvw"><button type="button" class="tc-open" data-open="${t ?? ''}" aria-label="${esc(openLbl)}" title="${esc(full)}">${coverHtml(srcs, label)}<span class="tc-num">${esc(label)}</span>${own ? '<span class="tc-ok" aria-hidden="true">✓</span>' : ''}</button>${luBtn}</div>`
+    return `<div class="tc${own ? ' own' : ''}${soon ? ' soon' : ''}">
+      ${V('S_cover') ? `<div class="tc-cvw"><button type="button" class="tc-open" data-open="${t ?? ''}" aria-label="${esc(openLbl)}" title="${esc(full)}">${coverHtml(srcs, label)}<span class="tc-num">${esc(label)}</span>${own ? '<span class="tc-ok" aria-hidden="true">✓</span>' : ''}${soon ? '<span class="tc-soon">À paraître</span>' : ''}</button>${luBtn}</div>`
                      : `<button type="button" class="tc-open tc-n" data-open="${t ?? ''}" aria-label="${esc(openLbl)}"><b>${esc(label)}</b>${own ? '<span class="tc-ok inl" aria-hidden="true">✓</span>' : ''}</button>`}
       ${info || autres || loans.length ? `<button type="button" class="tc-open tc-t" data-open="${t ?? ''}" tabindex="-1" title="${esc(full)}">${loans.length ? `<span class="loan-t">${esc(loans.join(', '))}</span>${info || autres ? ' · ' : ''}` : ''}${esc(info)}${info && autres ? '<br>' : ''}${autres ? `<em>${esc(autres)}</em>` : ''}</button>` : ''}
       ${row ? `<div class="tc-row">${row}</div>` : ''}
     </div>`;
   }).join('') || `<p class="muted">Aucun tome à afficher avec tes réglages d'affichage (Réglages → Affichage).</p>`;
-  if (!isPrev && !g.cat && navigator.onLine && !fetching.has(g.slug) && !justCreated.has(g.slug)) fetchCatalogue(g);
+  if (!isPrev && navigator.onLine && !fetching.has(g.slug) && !justCreated.has(g.slug) && (!g.cat || Date.now() - (g.cat.maj || 0) > 30 * 864e5)) fetchCatalogue(g);
 }
 let listScroll = 0;
 function goHome(scrollTop) {
@@ -553,10 +659,10 @@ function goHome(scrollTop) {
 window.addEventListener('hashchange', () => {
   $('#sv-from').value = ''; $('#sv-to').value = '';
   render();
-  window.scrollTo(0, currentSlug() ? 0 : listScroll);
+  window.scrollTo(0, location.hash ? 0 : listScroll);
 });
 // on mémorise la position dans la liste avant d'ouvrir une série
-document.addEventListener('click', e => { if (!currentSlug() && e.target.closest('#list a.head')) listScroll = window.scrollY; }, true);
+document.addEventListener('click', e => { if (!location.hash && e.target.closest('#list a.head, #stats-btn')) listScroll = window.scrollY; }, true);
 window.addEventListener('popstate', () => { if (!location.hash) { render(); window.scrollTo(0, listScroll); } });
 $('#home').addEventListener('click', e => { e.preventDefault(); $('#q').value = ''; search = ''; goHome(true); });
 $('#toast-x').addEventListener('click', () => { $('#toast').hidden = true; });
@@ -574,7 +680,7 @@ document.addEventListener('keydown', e => {
   if (typing && document.activeElement.value) return;                     // Échap vide d'abord le champ
   if (!$('#results').hidden) { $('#results').hidden = true; return; }
   if (!$('#loans').hidden) { $('#loans').hidden = true; return; }
-  if (currentSlug()) { goHome(false); }
+  if (currentSlug() || location.hash === '#stats') { goHome(false); }
 });
 
 /* ================= liste de tous les tomes d'une série ================= */
@@ -614,16 +720,23 @@ function pickTomes(g, all) {
       if (!best) continue;
       // on complète seulement avec des fiches du MÊME code EAN
       const twins = cur.cands.filter(r => r !== best && (!best.ean || r.ean === best.ean));
-      for (const k of ['ean', 'titre', 'prix', 'couv']) { cur[k] = best[k]; if (cur[k] === null || cur[k] === undefined || cur[k] === '') cur[k] = twins.find(r => r[k] !== null && r[k] !== undefined && r[k] !== '')?.[k]; }
+      for (const k of ['ean', 'titre', 'prix', 'couv', 'sortie']) { cur[k] = best[k]; if (cur[k] === null || cur[k] === undefined || cur[k] === '') cur[k] = twins.find(r => r[k] !== null && r[k] !== undefined && r[k] !== '')?.[k]; }
       cur.src = [...new Set([best, ...twins].map(r => r.src))].join(' + ');
     }
-    return [...by.values()].sort((a, b) => a.t - b.t).map(x => ({ t: x.t, ean: x.ean || '', titre: x.titre || '', prix: x.prix ?? null, couv: x.couv || '', autres: x.autres, src: x.src || '' }));
+    return [...by.values()].sort((a, b) => a.t - b.t).map(x => ({ t: x.t, ean: x.ean || '', titre: x.titre || '', prix: x.prix ?? null, couv: x.couv || '', sortie: x.sortie || '', autres: x.autres, src: x.src || '' }));
 }
 async function fetchCatalogue(g) {
   if (fetching.has(g.slug)) return;
   fetching.add(g.slug); renderSerie();
   try {
-    const tomes = await searchTomes(g);
+    const found = await searchTomes(g);
+    const merged = new Map((g.cat?.tomes || []).map(x => [x.t, x]));
+    for (const x of found) {
+      const old = merged.get(x.t);
+      // on garde les infos déjà connues quand la nouvelle fiche ne les a pas
+      merged.set(x.t, old ? Object.fromEntries(Object.keys({ ...old, ...x }).map(k => [k, (x[k] === '' || x[k] === null || x[k] === undefined || (Array.isArray(x[k]) && !x[k].length)) ? old[k] : x[k]])) : x);
+    }
+    const tomes = [...merged.values()].sort((a, b) => a.t - b.t);
     await setDoc(doc(fs, 'collections', col.id, 'catalogue', g.slug), { ...(g.cat || {}), serie: g.serie, tomes, maj: Date.now() });
   } catch (e) {
     toast(e.code === 'permission-denied' ? 'Impossible d’enregistrer la liste des tomes : mets à jour les règles Firestore (voir le guide).' : 'Liste des tomes introuvable pour le moment (réseau ?).');
@@ -786,6 +899,7 @@ function parseBnfRecord(rec) {
   const price = sf(df('010')[0], 'd');
   const pm = price.match(/(\d+(?:[.,]\d{1,2})?)\s*(?:EUR|€)/i);
   out.prix = pm ? num(pm[1]) : null;
+  out.sortie = ((sf(df('214')[0], 'd') || sf(df('210')[0], 'd')).match(/\d{4}/) || [''])[0];
   out.ean = (sf(df('073')[0], 'a') || sf(df('010')[0], 'a')).replace(/\D/g, '');
   out.serie = cleanVersion((out.serie || '').replace(/\s*\[[^\]]*\]\s*/g, ' ').trim());
   return out;
@@ -805,7 +919,7 @@ function parseGoogle(v) {
   const price = s.listPrice?.currencyCode === 'EUR' ? s.listPrice.amount : (s.retailPrice?.currencyCode === 'EUR' ? s.retailPrice.amount : null);
   const img = i.imageLinks?.thumbnail || i.imageLinks?.smallThumbnail || '';
   const couv = img ? img.replace(/^http:/, 'https:').replace(/&edge=curl/, '') : '';
-  return { _full: [full, (i.categories || []).join(' ')].join(' '), src: 'Google Books', serie: cleanVersion(p.serie), tome: p.tome, titre: p.titre, auteur: (i.authors || []).join(', '), editeur: i.publisher || '', prix: price ?? null, ean, version: guessVersion(full), couv, _cat: (i.categories || []).join(' ') };
+  return { sortie: i.publishedDate || '', _full: [full, (i.categories || []).join(' ')].join(' '), src: 'Google Books', serie: cleanVersion(p.serie), tome: p.tome, titre: p.titre, auteur: (i.authors || []).join(', '), editeur: i.publisher || '', prix: price ?? null, ean, version: guessVersion(full), couv, _cat: (i.categories || []).join(' ') };
 }
 async function google(q, max = 10, start = 0) {
   const d = await getJSON('https://www.googleapis.com/books/v1/volumes?country=FR&printType=books&langRestrict=fr&maxResults=' + max + '&startIndex=' + start + '&q=' + encodeURIComponent(q));
