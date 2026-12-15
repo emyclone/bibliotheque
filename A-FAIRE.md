@@ -69,6 +69,14 @@ Pour reprendre dans une nouvelle conversation, joindre ce fichier et le zip de l
 - [x] Tests `run15` à `run17` adaptés à la navigation actuelle.
 - [x] Scan : « Problème de réseau » au lieu de « Livre non trouvé » quand aucune base ne répond. Nouvel essai automatique au retour du réseau, au prochain lancement, ou après 30 s.
 
+## 5. Retours d'usage du 15/12/2026
+
+- [x] Accueil sur PC : les cases remplissent la largeur ; « Prochaines sorties » et « À lire » côte à côte (version 13).
+- [x] Étiquettes de type (« Manga »…) et « Suivie » retirées des couvertures : elles passent en texte dans la carte (version 13).
+- [x] Statistiques : bouton « Voir la liste d'achats » retiré, car il faisait doublon avec le chariot et la tuile de l'accueil (version 13).
+- [x] Mobile : bandeau « Séries peut-être en double » remis en page, les boutons sous le texte (version 13).
+- [ ] **Filtre « En cours / Terminées / Toutes »** : en discussion. La BnF et Google ne disent pas si une série est terminée : il faudrait une case à cocher manuelle, ou une estimation. Alternative fiable : « Complètes / À compléter » (tous les tomes connus possédés ou non).
+
 ## 4. Facultatif
 
 - [ ] **Alléger `firebase.js`** : 733 Ko, soit 202 Ko compressés, environ 75 % du téléchargement. Reconstruire le paquet avec seulement les fonctions utilisées. Gain **inconnu** tant qu'on n'a pas essayé.

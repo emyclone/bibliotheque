@@ -60,14 +60,15 @@ export function render() {
       V('L_read') && g.tomes.size ? (g.unread ? `${g.readT} lu${g.readT > 1 ? 's' : ''}` : '<span style="color:var(--ok);font-weight:700">✓ tout lu</span>') : '',
       V('L_count') && g.special ? `${g.special} spéciale${g.special > 1 ? 's' : ''}` : '',
       V('L_value') && g.value ? euro(g.value) : ''].filter(Boolean).join(' · ');
-    const typeB = V('L_type') ? `<span class="type ${esc(g.type)}">${esc(g.type)}</span>` : '';
-    const suivB = !g.items.length ? `<span class="type suiv">Suivie</span>` : '';
+    // type et « Suivie » en texte discret (plus d'étiquette posée sur la couverture)
+    const typeT = V('L_type') ? `<span class="typ">${esc(g.type)}</span>` : '';
+    const suivT = !g.items.length ? 'Suivie, aucun tome possédé' : '';
     return `<article class="serie"><a class="head" href="#serie-${esc(g.slug)}">
-      ${V('L_cover') ? `<span class="cvw-l">${coverHtml(itemCover(first, g), g.serie.slice(0, 2), 'cv mini')}${typeB}${suivB}</span>` : ''}
-      <div>${!V('L_cover') && (typeB || suivB) ? `<div class="sc-t">${typeB}${suivB}</div>` : ''}<h3>${esc(g.serie)}</h3>
-      ${V('L_who') ? `<p class="who">${esc([g.auteur, g.editeur].filter(Boolean).join(' · ') || 'Auteur et éditeur à compléter')}</p>` : ''}
+      ${V('L_cover') ? `<span class="cvw-l">${coverHtml(itemCover(first, g), g.serie.slice(0, 2), 'cv mini')}</span>` : ''}
+      <div><h3>${esc(g.serie)}</h3>
+      ${V('L_who') || typeT ? `<p class="who">${typeT}${typeT && V('L_who') ? ' · ' : ''}${V('L_who') ? esc([g.auteur, g.editeur].filter(Boolean).join(' · ') || 'Auteur et éditeur à compléter') : ''}</p>` : ''}
       ${(V('L_count') || V('L_read')) && tot ? `<div class="pbar" role="img" aria-label="${nb} tomes sur ${tot}, ${g.readT} lus"><i class="r" style="width:${pRead}%"></i><i style="width:${pOwn}%"></i></div>` : ''}
-      ${stats ? `<p class="sc-m">${stats}</p>` : ''}
+      ${stats || suivT ? `<p class="sc-m">${[suivT, stats].filter(Boolean).join(' · ')}</p>` : ''}
       ${V('L_missing') && g.missing.length ? `<p class="miss">Manque : ${(r => r.slice(0, 4).map(rangeLabel).join(', ') + (r.length > 4 ? '…' : ''))(ranges(g.missing))}</p>` : ''}
       ${V('L_next') && g.upcoming?.length ? `<p class="soonl">À paraître : T${esc(g.upcoming[0].t)} · ${esc(fmtSortie(g.upcoming[0].sortie))}${g.upcoming.length > 1 ? ` (+${g.upcoming.length - 1})` : ''}</p>` : ''}</div>
     </a></article>`;

@@ -58,6 +58,4 @@ export function renderStats() {
     first && ['Premier livre enregistré', `${first.serie}${typeof first.tome === 'number' ? ' T' + first.tome : ''}`, new Date(first.ajout).toLocaleDateString('fr-FR')]
   ].filter(Boolean);
   $('#stp-rec').innerHTML = rec.map(([a, b, c]) => `<div class="rec"><span>${esc(a)}</span><b title="${esc(b)}">${esc(b)}</b><small>${esc(c)}</small></div>`).join('') || '<p class="muted">Ajoute des livres pour voir tes records.</p>';
-  const nUp = gs.reduce((n, g) => n + (g.upcoming?.length || 0), 0);
-  $('#stp-ach').innerHTML = `<a class="btn" href="#achats">Voir la liste d'achats${nUp ? ` · ${nUp} tome${nUp > 1 ? 's' : ''} à paraître` : ''}</a>`;
 }
