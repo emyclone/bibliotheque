@@ -1,6 +1,6 @@
 // Recherche dans les bases de livres : BnF, Google Books, Open Library
 import { S } from './etat.js';
-import { norm, num, store } from './outils.js';
+import { mostCommon, norm, num, pubCompatible, pubKey } from './outils.js';
 import { findEdition, types } from './donnees.js';
 
 /* ================= recherche dans les bases de livres ================= */
@@ -50,6 +50,8 @@ function parseBnfRecord(rec) {
   else Object.assign(out, parseTitle(titre200));
   out.version = guessVersion([titre200, sf(f200, 'e'), sf(df('010')[0], 'b')].join(' '));
   out._full = [titre200, sf(f200, 'e'), partTitle, sf(f225, 'a')].join(' ');
+  // sujets et genres (« Bandes dessinées », « Mangas », « Jeux de rôle »…) : servent à deviner le type
+  out._cat = ['606', '608'].flatMap(df).map(d => [sf(d, 'a'), sf(d, 'x')].join(' ')).join(' ; ');
   const authors = ['700', '701', '702'].flatMap(df).slice(0, 3).map(d => [sf(d, 'b'), sf(d, 'a')].filter(Boolean).join(' ')).filter(Boolean);
   out.auteur = authors.join(', ');
   out.editeur = sf(df('214')[0], 'c') || sf(df('210')[0], 'c');
@@ -87,7 +89,7 @@ function parseGoogle(v) {
   const price = s.listPrice?.currencyCode === 'EUR' ? s.listPrice.amount : (s.retailPrice?.currencyCode === 'EUR' ? s.retailPrice.amount : null);
   const img = i.imageLinks?.thumbnail || i.imageLinks?.smallThumbnail || '';
   const couv = img ? img.replace(/^http:/, 'https:').replace(/&edge=curl/, '') : '';
-  return { sortie: i.publishedDate || '', _full: [full, (i.categories || []).join(' ')].join(' '), src: 'Google Books', serie: cleanVersion(p.serie), tome: p.tome, titre: p.titre, auteur: (i.authors || []).join(', '), editeur: i.publisher || '', prix: price ?? null, ean, version: guessVersion(full), couv, _cat: (i.categories || []).join(' ') };
+  return { sortie: i.publishedDate || '', _cat: (i.categories || []).join(' ; '), _full: [full, (i.categories || []).join(' ')].join(' '), src: 'Google Books', serie: cleanVersion(p.serie), tome: p.tome, titre: p.titre, auteur: (i.authors || []).join(', '), editeur: i.publisher || '', prix: price ?? null, ean, version: guessVersion(full), couv, _cat: (i.categories || []).join(' ') };
 }
 export async function google(q, max = 10, start = 0) {
   const key = S.gkey ? '&key=' + encodeURIComponent(S.gkey) : '';   // clé facultative : limite de recherches bien plus haute
@@ -103,19 +105,37 @@ async function openlib(ean) {
   const p = parseTitle(b.title);
   return { src: 'Open Library', serie: cleanVersion(p.serie), tome: p.tome, titre: b.subtitle || p.titre, auteur: (b.authors || []).map(a => a.name).join(', '), editeur: (b.publishers || []).map(x => x.name).join(', '), prix: null, ean, version: guessVersion(b.title) };
 }
+// type d'un livre trouvé par code EAN ou par la recherche, dans TA liste de types (Réglages → Listes).
+// Avant : à défaut de mieux, le dernier type choisi à la main était repris (un jeu de rôle devenait « Manga »…).
+const typeLike = re => types().find(t => re.test(t)) || null;
+const T = { jeu: /^jeux?\b|jdr|rpg|r[oô]le/i, manga: /manga|manhwa/i, comics: /comic/i, bd: /^bd\b|bande/i, art: /^art|artbook/i, jeunesse: /jeunesse|enfant/i, roman: /roman/i };
 export function guessType(r) {
-  const g = findEdition(r.serie, r.editeur).g; if (g?.type) return g.type;
-  if (MANGA_PUB.test(r.editeur || '') && types().includes('Manga')) return 'Manga';
-  if (/juvenile/i.test(r._cat || '') && types().includes('Jeunesse')) return 'Jeunesse';
-  return store.get('last-type', types()[0]);
+  const res = guessTypeWhy(r); r._typeGuess = res.guess; return res.type;
+}
+function guessTypeWhy(r) {
+  // 1. la série est déjà dans ta collection
+  const g = findEdition(r.serie, r.editeur).g; if (g?.type) return { type: g.type };
+  // 2. le type que tu utilises le plus pour cet éditeur
+  if (pubKey(r.editeur)) { const own = S.items.filter(i => i.type && pubKey(i.editeur) && pubCompatible(i.editeur, r.editeur)); if (own.length >= 2) return { type: mostCommon(own.map(i => i.type)) }; }
+  const cat = (r._cat || '') + ' ' + (r._full || ''), ed = r.editeur || '';
+  const first = (...pairs) => { for (const [ok, re] of pairs) if (ok) { const t = typeLike(re); if (t) return { type: t }; } return null; };
+  return (
+    // 3. sujets BnF / catégories Google les plus parlants
+    first([/jeux? de r[oô]le|role[- ]?playing|\bjdr\b|\brpg\b/i.test(cat), T.jeu], [/\bmangas?\b|manhwa|manhua|webtoon/i.test(cat), T.manga], [/art ?books?|\bl'art de\b|the art of|artbook/i.test(cat), T.art]) ||
+    // 4. éditeurs connus
+    first([JEU_PUB.test(ed), T.jeu], [MANGA_PUB.test(ed), T.manga], [COMICS_PUB.test(ed), T.comics], [BD_PUB.test(ed), T.bd]) ||
+    // 5. catégories plus vagues
+    first([/bandes? dessin|comics|graphic novel/i.test(cat), T.bd], [/juvenile|jeunesse|enfant/i.test(cat), T.jeunesse], [/fiction|novel|roman/i.test(cat), T.roman]) ||
+    // 6. rien de sûr : le type le plus courant de ta collection, signalé « à vérifier »
+    { type: mostCommon(S.items.map(i => i.type).filter(Boolean)) || types()[0], guess: true });
 }
 export function harmonize(r) {
   // aligne sur une série déjà présente dans la collection… seulement si c'est la même édition (même éditeur)
   const { g } = findEdition(r.serie, r.editeur);
   const o = { ...r };
   if (g) { o.serie = g.serie; o.auteur = o.auteur || g.auteur; o.editeur = g.editeur || o.editeur; }
-  o.type = guessType(o);
-  delete o._cat; delete o._full;
+  o.type = guessType(o); o.typeGuess = !!o._typeGuess;
+  delete o._cat; delete o._full; delete o._typeGuess;
   return o;
 }
 export async function lookupEAN(ean) {

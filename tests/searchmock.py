@@ -7,8 +7,8 @@ def norm(s):
 
 # jeu de données : (titre série, tome ou None, éditeur BnF, éditeur Google, auteurs, ean, année, prix, catégorie Google, dans la BnF ?, dans Google ?)
 BOOKS = []
-def add(serie, tome, pub_bnf, pub_g, auteurs, ean, an, prix, cat, bnf=True, goo=True, titre_bnf=None, titre_g=None, lang='fre'):
-    BOOKS.append(dict(serie=serie, tome=tome, pub_bnf=pub_bnf, pub_g=pub_g, auteurs=auteurs, ean=ean, an=an, prix=prix, cat=cat, bnf=bnf, goo=goo, titre_bnf=titre_bnf, titre_g=titre_g, lang=lang))
+def add(serie, tome, pub_bnf, pub_g, auteurs, ean, an, prix, cat, bnf=True, goo=True, titre_bnf=None, titre_g=None, lang='fre', sujet=''):
+    BOOKS.append(dict(serie=serie, tome=tome, pub_bnf=pub_bnf, pub_g=pub_g, auteurs=auteurs, ean=ean, an=an, prix=prix, cat=cat, bnf=bnf, goo=goo, titre_bnf=titre_bnf, titre_g=titre_g, lang=lang, sujet=sujet))
 # Léviathan – Deep Water (Kmics) : à la BnF sans éditeur, chez Google avec
 for t in range(1, 8): add('Leviathan', t, '', 'Leviathan' if t == 2 else ('' if t == 3 else 'Kmics'), ['Gyungtak Lee', 'Miyoung Noh'], f'97824939940{t:02d}'[:13], 2021 + t // 3, 8.5, 'Comics & Graphic Novels', goo=t <= 3, titre_g=f'Léviathan - Deep Water - Tome {t}')
 # Léviathan (Ki-oon, Shiro Kuroi) : à la BnF sans numéro de tome, chez Google avec
@@ -35,6 +35,11 @@ add('Leviathan', 1, 'Leviathan', '', ['Stan Lee'], '9782900000001', 1979, 5, '',
 # pièges vus en vrai : une BD dont seul un tome s'appelle « Léviathan », et une fiche sans auteur ni éditeur
 add('Special Branch', 3, 'Glénat', 'Glénat', ['Roger Seiter', 'Hamo'], '9782723400003', 2012, 13.9, 'Comics & Graphic Novels', titre_g='Special Branch - Tome 3 - Léviathan', bnf=False)
 add('Leviathan', None, '', '', [], '9782910000009', 1995, None, '', goo=False)
+# jeux de rôle : éditeur peu connu, genre indiqué par la BnF (608 « Jeux de rôle »)
+add('Les lames du cardinal', None, 'Sans-Détour', '', ['Pierre Pevel'], '9782918000017', 2015, 45, '', goo=False, titre_bnf='Les lames du cardinal : le jeu de rôle', sujet='Jeux de rôle')
+add('Les lames du cardinal', None, 'Sans-Détour', '', ['Pierre Pevel'], '9782918000024', 2015, 25, '', goo=False, titre_bnf="Les lames du cardinal : l'écran", sujet='Jeux de rôle')
+# un livre sans aucun indice de type
+add('Mystère total', None, 'Éditions Inconnues', '', ['X. Y.'], '9782999000013', 2020, 15, '', goo=False)
 # une autre série, pour vérifier qu'elle ne pollue pas
 for t in range(1, 6): add('Frieren', t, 'Ki-oon', 'Ki-oon', ['Kanehito Yamada', 'Tsukasa Abe'], f'979103270{100 + t:04d}', 2021, 6.95, 'Comics & Graphic Novels')
 
@@ -51,6 +56,7 @@ def bnf_xml(recs):
         f.append(f'<mxc:datafield tag="200"><mxc:subfield code="a">{html.escape(t)}</mxc:subfield>{h}</mxc:datafield>')
         if b['pub_bnf']: f.append(f'<mxc:datafield tag="214"><mxc:subfield code="c">{html.escape(b["pub_bnf"])}</mxc:subfield><mxc:subfield code="d">{b["an"]}</mxc:subfield></mxc:datafield>')
         else: f.append(f'<mxc:datafield tag="214"><mxc:subfield code="d">{b["an"]}</mxc:subfield></mxc:datafield>')
+        if b.get('sujet'): f.append(f'<mxc:datafield tag="608"><mxc:subfield code="a">{html.escape(b["sujet"])}</mxc:subfield></mxc:datafield>')
         for a in b['auteurs']:
             p, n = a.split(' ', 1); f.append(f'<mxc:datafield tag="700"><mxc:subfield code="a">{html.escape(n)}</mxc:subfield><mxc:subfield code="b">{html.escape(p)}</mxc:subfield></mxc:datafield>')
         out.append('<srw:record><srw:recordData><mxc:record xmlns:mxc="info:lc/xmlns/marcxchange-v2">' + ''.join(f) + '</mxc:record></srw:recordData></srw:record>')

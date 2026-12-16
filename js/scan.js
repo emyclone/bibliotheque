@@ -76,7 +76,8 @@ export function renderLot() {
   const TAG = { recherche: ['wait', 'Recherche'], reseau: ['wait', 'Réseau'], ok: ['ok', 'Trouvé'], inconnu: ['no', 'À compléter'], doublon: ['dup', 'Déjà possédé'], conflit: ['no', 'Litige'] };
   $('#lot-list').innerHTML = S.lot.map(e => {
     const d = e.data || {}, [cls, txt] = TAG[e.status] || TAG.inconnu;
-    const sub = [d.version && d.version !== 'Normale' ? d.version : '', euro(d.prix), d.editeur, e.ean].filter(Boolean).join(' · ');
+    // type affiché, avec « à vérifier » quand l'appli n'a rien trouvé de sûr
+    const sub = [d.type ? d.type + (d.typeGuess ? ' (type à vérifier)' : '') : '', d.version && d.version !== 'Normale' ? d.version : '', euro(d.prix), d.editeur, e.ean].filter(Boolean).join(' · ');
     if (e.status === 'conflit') {
       const old = S.items.find(i => i.id === e.conflictId) || {};
       const oldTxt = [old.version || 'Normale', old.ean ? 'code ' + old.ean : 'sans code', euro(old.prix), old.ajout ? 'ajouté le ' + new Date(old.ajout).toLocaleDateString('fr-FR') : ''].filter(Boolean).join(' · ');
