@@ -18,22 +18,28 @@ export function achatsData() {
   const gs = groups().filter(g => !g.cat?.achatsMasque);
   const up = gs.flatMap(g => (g.upcoming || []).map(x => ({ g, x }))).sort((a, b) => sortieKey(a.x.sortie) - sortieKey(b.x.sortie));
   const withSuivies = S.view.achSuivies !== false;
-  const miss = gs.filter(g => (g.items.length || (withSuivies && g.suivie))).map(g => {
+  let miss = gs.filter(g => (g.items.length || (withSuivies && g.suivie))).map(g => {
     const upSet = new Set((g.upcoming || []).map(x => x.t));
     const catBy = new Map((g.cat?.tomes || []).map(x => [x.t, x]));
     const ts = g.missing.filter(t => !upSet.has(t));
     const cost = ts.reduce((s2, t) => s2 + (catBy.get(t)?.prix ?? g.prix ?? 0), 0);
     return { g, ts, cost, catBy };
   }).filter(m => m.ts.length);
+  // filtre par type (Manga, Jeunesse…) : seulement parmi les types qui ont des manquants
+  const missTypes = [...new Set(miss.map(m => m.g.type || 'Sans type'))].sort((a, b) => a.localeCompare(b, 'fr'));
+  const missType = missTypes.includes(S.view.achType) ? S.view.achType : 'Tous';
+  const missAll = miss;
   const so = S.view.achTri || 'nb';
+  miss = missType === 'Tous' ? miss : miss.filter(m => (m.g.type || 'Sans type') === missType);
   miss.sort((a, b) => so === 'az' ? a.g.serie.localeCompare(b.g.serie, 'fr') : so === 'cout' ? b.cost - a.cost : b.ts.length - a.ts.length || a.g.serie.localeCompare(b.g.serie, 'fr'));
-  return { up, miss, hidden: groups().filter(g => g.cat?.achatsMasque) };
+  return { up, miss, missAll, missTypes, missType, hidden: groups().filter(g => g.cat?.achatsMasque) };
 }
 export function renderAchats() {
-  const { up, miss, hidden } = achatsData();
+  const { up, miss, missAll, missTypes, missType, hidden } = achatsData();
   const upCost = up.reduce((s2, { g, x }) => s2 + (x.prix ?? g.prix ?? 0), 0);
-  const missN = miss.reduce((n, m) => n + m.ts.length, 0), missCost = miss.reduce((s2, m) => s2 + m.cost, 0);
-  $('#ach-kpi').innerHTML = [[up.length, 'à paraître', upCost ? '≈ ' + euro(upCost) : ''], [missN, 'manquants', missCost ? '≈ ' + euro(missCost) : ''], [miss.length, `série${miss.length > 1 ? 's' : ''} à compléter`, '']]
+  // les chiffres du haut restent ceux de toute la collection
+  const missN = missAll.reduce((n, m) => n + m.ts.length, 0), missCost = missAll.reduce((s2, m) => s2 + m.cost, 0);
+  $('#ach-kpi').innerHTML = [[up.length, 'à paraître', upCost ? '≈ ' + euro(upCost) : ''], [missN, 'manquants', missCost ? '≈ ' + euro(missCost) : ''], [missAll.length, `série${missAll.length > 1 ? 's' : ''} à compléter`, '']]
     .map(([v, l, sub]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(l)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`).join('');
   const tab = S.view.achTab || 'up';
   for (const b of document.querySelectorAll('#ach-tabs [data-at]')) b.setAttribute('aria-pressed', String(b.dataset.at === tab));
@@ -56,6 +62,12 @@ export function renderAchats() {
   // manquants, regroupés par série
   $('#ach-sort').value = S.view.achTri || 'nb';
   $('#ach-suiv').checked = S.view.achSuivies !== false;
+  const countOf = t => missAll.filter(m => t === 'Tous' || (m.g.type || 'Sans type') === t).reduce((n, m) => n + m.ts.length, 0);
+  $('#ach-types').hidden = missTypes.length < 2;
+  $('#ach-types').innerHTML = ['Tous', ...missTypes].map(t => `<button type="button" class="chip" data-achtype="${esc(t)}" aria-pressed="${t === missType}">${esc(t)} <small>${countOf(t)}</small></button>`).join('');
+  const fN = miss.reduce((n, m) => n + m.ts.length, 0), fCost = miss.reduce((s2, m) => s2 + m.cost, 0);
+  $('#ach-filtre').hidden = missType === 'Tous';
+  $('#ach-filtre').textContent = missType === 'Tous' ? '' : `${missType} : ${fN} manquant${fN > 1 ? 's' : ''} dans ${miss.length} série${miss.length > 1 ? 's' : ''}${fCost ? ' · ≈ ' + euro(fCost) : ''}`;
   $('#ach-miss-list').innerHTML = miss.length ? miss.map(({ g, ts, cost, catBy }) => {
     const shown = ts.slice(0, 30);
     const first = catBy.get(ts[0]);
@@ -68,13 +80,14 @@ export function renderAchats() {
   $('#ach-hidden').innerHTML = hidden.length ? `Séries masquées : ${hidden.map(g => `<button type="button" class="vs" data-unhide="${esc(g.slug)}" title="Réafficher dans la liste d'achats">${esc(g.serie)} ↺</button>`).join(' ')}` : '';
 }
 function achatsText() {
-  const { up, miss } = achatsData();
+  const { up, miss, missType } = achatsData();
   const L = [`À acheter — ${S.col?.nom || 'Ma bibliothèque'} (${new Date().toLocaleDateString('fr-FR')})`];
   if (up.length) { L.push('', 'À paraître :'); for (const { g, x } of up) L.push(`- ${fmtSortie(x.sortie)} · ${g.serie} T${x.t}${x.prix ? ' · ' + euro(x.prix) : ''}`); }
-  if (miss.length) { L.push('', 'Manquants :'); for (const { g, ts, cost } of miss) L.push(`- ${g.serie}${g.editeur ? ' (' + g.editeur + ')' : ''} : ${ranges(ts).map(rangeLabel).join(', ')}${cost ? ' ≈ ' + euro(cost) : ''}`); }
+  if (miss.length) { L.push('', missType === 'Tous' ? 'Manquants :' : `Manquants (${missType} uniquement) :`); for (const { g, ts, cost } of miss) L.push(`- ${g.serie}${g.editeur ? ' (' + g.editeur + ')' : ''} : ${ranges(ts).map(rangeLabel).join(', ')}${cost ? ' ≈ ' + euro(cost) : ''}`); }
   return L.join('\n').replace(/\u202f|\u00a0/g, ' ');
 }
 $('#ach-tabs').addEventListener('click', e => { const b = e.target.closest('[data-at]'); if (!b) return; S.view = { ...S.view, achTab: b.dataset.at }; saveView(); });
+$('#ach-types').addEventListener('click', e => { const b = e.target.closest('[data-achtype]'); if (!b) return; S.view = { ...S.view, achType: b.dataset.achtype }; saveView(); });
 $('#ach-sort').addEventListener('change', () => { S.view = { ...S.view, achTri: $('#ach-sort').value }; saveView(); });
 $('#ach-suiv').addEventListener('change', () => { S.view = { ...S.view, achSuivies: $('#ach-suiv').checked }; saveView(); });
 $('#ach-back').addEventListener('click', () => goList());

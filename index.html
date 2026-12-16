@@ -159,6 +159,8 @@
       <div data-check-s data-idle="<p class='prog-t'>Recherche les nouveaux tomes de tes séries (listes de plus de 7 jours). Compte environ 2 secondes par série.</p>"><p class="prog-t">Recherche les nouveaux tomes de tes séries (listes de plus de 7 jours). Compte environ 2 secondes par série.</p></div>
     </div>
     <div id="ach-miss" hidden>
+      <div class="chips" id="ach-types" role="group" aria-label="Afficher les manquants d'un seul type" hidden></div>
+      <p class="hintline" id="ach-filtre" hidden style="margin-top:8px"></p>
       <div class="listbar" style="margin:14px 0 6px"><label class="sortl"><span class="lbl">Trier par</span> <select id="ach-sort" aria-label="Trier les séries"><option value="nb">Plus de manquants</option><option value="az">Nom (A → Z)</option><option value="cout">Coût estimé</option></select></label>
         <label class="ck" style="display:flex;gap:8px;align-items:center;font-size:15px;min-height:42px"><input type="checkbox" id="ach-suiv" style="width:20px;height:20px;accent-color:var(--red)"> Inclure les séries sans tome</label></div>
       <p class="hintline">Touche un numéro de tome quand tu l'as acheté pour l'ajouter à ta collection. La croix × retire une série de cette liste (sans rien supprimer).</p>
